@@ -107,3 +107,29 @@ export function lerFrase(texto: string, produtos: Produto[]): FraseDeVenda {
   const sumido = comNome.find((x) => !candidatos(x).length);
   return sumido && comNome.some((x) => candidatos(x).length) ? { ...NADA, falta: sumido.join(" ") } : NADA;
 }
+
+export interface VendaEscrita extends FraseDeVenda {
+  forma?: "dinheiro" | "pix" | "debito" | "credito";
+  /** Quanto o cliente entregou, quando a frase diz: "2 cabo dinheiro 50" */
+  recebido?: number;
+}
+
+/**
+ * A frase com o pagamento no fim: "2 cabo 1 capa pix".
+ *
+ * Produto ganha do pagamento: numa loja que vende "Adaptador débito", a
+ * palavra é do nome dele. "Cartão" sozinho fica de fora porque não diz se é
+ * débito ou crédito, e a taxa e o dia de cair são diferentes.
+ */
+export function lerVenda(texto: string, produtos: Produto[]): VendaEscrita {
+  const inteira = lerFrase(texto, produtos);
+  if (inteira.itens.length || inteira.duvida) return inteira;
+  const m = normalizar(texto)
+    .trim()
+    .match(/^(.*?\S)\s+(?:(?:no|em)\s+)?(?:(pix|debito|credito)|dinheiro(?:\s+(\d{1,5}(?:[.,]\d{1,2})?))?)$/);
+  if (!m) return inteira;
+  const lida = lerFrase(m[1], produtos);
+  if (!lida.itens.length) return lida;
+  const forma = (m[2] || "dinheiro") as VendaEscrita["forma"];
+  return { ...lida, forma, recebido: m[3] ? Number(m[3].replace(",", ".")) : undefined };
+}

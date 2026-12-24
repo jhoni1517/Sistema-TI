@@ -12,6 +12,10 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Caixa mais rápido
+Os mais vendidos viram botão, o troco fica grande na tela e o Pix mostra o QR com o valor. Cadastre a chave em Configurações.
+Rota: /pdv
+
 ## 2026-12-24 · Escolha o modelo da sua tela
 Em Configurações, Aparência, há cinco visuais novos: Ateliê, Raio-X, Bancada, Cartaz e Talão. Vale só no aparelho em que você escolher.
 Rota: /config

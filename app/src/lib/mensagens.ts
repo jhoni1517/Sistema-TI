@@ -1,4 +1,6 @@
-import { brl, codigoOS, negrito, txt } from "./format";
+import { brl, codigoOS, formatDateTime, negrito, txt } from "./format";
+import { subtotalItem, totalVenda } from "./pdv";
+import { nomeDaForma } from "./pagamento";
 import { textoDoPin } from "./retirada";
 import { avaliacaoRecente } from "./avaliacao";
 import { avisoDeFotoNaMensagem } from "./fotos-laudo";
@@ -17,6 +19,7 @@ import {
   type Cliente,
   type Config,
   type PecaOS,
+  type Venda,
 } from "./types";
 
 /**
@@ -313,4 +316,31 @@ export function mensagemCliente(
   if (avaliacao) partes.push(avaliacao);
 
   return partes.filter(Boolean).join("\n\n");
+}
+
+/**
+ * Comprovante da venda de balcão, para quem não quer papel.
+ *
+ * Diz com todas as letras que não é nota fiscal, igual ao cupom impresso: na
+ * tela do celular do cliente ele passaria por uma.
+ */
+export function mensagemDaVenda(v: Venda, config: Config, cliente?: Pick<Cliente, "nome">): string {
+  const nome = primeiroNome(cliente?.nome);
+  const itens = (v.itens || []).map((i) => {
+    const qtd = i.porPeso ? `${Number(i.quantidade).toFixed(3).replace(".", ",")} kg` : `${i.quantidade} x`;
+    return `${qtd} ${txt(i.descricao).trim()} - ${brl(subtotalItem(i))}`;
+  });
+  const desconto = Math.max(0, Number(v.desconto) || 0);
+  const formas = (v.pagamentos || []).length > 1
+    ? (v.pagamentos || []).map((p) => `${nomeDaForma(p.forma)} ${brl(Number(p.valor) || 0)}`).join(" + ")
+    : nomeDaForma(v.formaPagamento);
+  return [
+    `${negrito(txt(config.nomeLoja).trim() || "Comprovante")}\nVenda ${v.numero}, ${formatDateTime(v.criadoEm)}`,
+    nome ? `Olá, ${nome}! Obrigado pela compra.` : "Obrigado pela compra!",
+    itens.join("\n"),
+    [desconto > 0 ? `Desconto: ${brl(desconto)}` : "", `Total: ${negrito(brl(totalVenda(v)))}`, `Pagamento: ${formas}`]
+      .filter(Boolean)
+      .join("\n"),
+    "Este comprovante não é nota fiscal. Guarde para troca ou devolução.",
+  ].join("\n\n");
 }

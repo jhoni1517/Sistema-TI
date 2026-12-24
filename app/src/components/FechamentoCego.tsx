@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Lock, EyeOff } from "lucide-react";
 import { Modal, InputNumero } from "./ui";
+import { ContarGaveta } from "./ContarGaveta";
 import { brl } from "../lib/format";
 import { nomeDaForma } from "../lib/pagamento";
 import { diferencasPorForma, diferencaTotal } from "../lib/caixa";
@@ -93,7 +94,8 @@ export const FechamentoCego: React.FC<{
           </p>
         )}
         {formas.map((f) => (
-          <label key={f} className="label block">
+          <div key={f}>
+          <label className="label block">
             {f === "dinheiro" ? "Dinheiro em papel na gaveta (com o troco)" : `${nomeDaForma(f)} (total da maquininha ou do extrato)`}
             <InputNumero
                 dinheiro
@@ -104,6 +106,8 @@ export const FechamentoCego: React.FC<{
               onChange={(v) => setContado((c) => ({ ...c, [f]: v }))}
             />
           </label>
+          {f === "dinheiro" && <ContarGaveta onSoma={(v) => setContado((c) => ({ ...c, dinheiro: v }))} />}
+          </div>
         ))}
       </div>
     </Modal>

@@ -28,7 +28,8 @@ essa baixa.
 
 - [ ] Cor, letra, botões e linhas (atualizar `DESIGN.md` junto)
 - [ ] Menu de 5 itens: Balcão, Bancada, Estoque, Dinheiro, Loja
-- [ ] Caixa: favoritos em botão grande, receber e fechar mais simples
+- [x] Cinco modelos de tela, escolhidos em Configurações
+- [x] Caixa: mais vendidos em botão, notas prováveis, QR do Pix, troco grande, contagem por notas
 - [ ] Resumo do dia ao fechar
 
 ## 3. Estoque
