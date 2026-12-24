@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useRef, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { Smartphone, QrCode, Copy, Camera, X } from "lucide-react";
 import { useApp } from "../store/AppStore";
 import { Modal, InputNumero } from "./ui";
+import { caixaPara } from "./CaixaFechado";
 import { aviso } from "./Aviso";
 import { obterLoja, emDemo } from "../lib/db";
 import { enviarImagem } from "../lib/imagens";
 import { brl, uid, nowISO, abrirWhatsapp } from "../lib/format";
 import { FORMAS_DE_COMPRA } from "../lib/pagamento";
-import { sessaoAberta } from "../lib/caixa";
 import { imeiValido, pareceImei } from "../lib/imei";
 import {
   CHECKLIST_USADO,
@@ -24,7 +24,9 @@ const origem = () => window.location.origin + window.location.pathname;
 
 /** "Avaliar usado", em Estoque: checklist, preço e a compra */
 export const AvaliarUsado: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
-  const { config, saveConfig, sessoes, saveMovimento, saveProduto } = useApp();
+  const { config, saveConfig, saveMovimento, saveProduto } = useApp();
+  /** Um id por avaliação: tentar de novo não compra o aparelho duas vezes */
+  const tentativa = useRef(uid());
   const [modelo, setModelo] = useState("");
   const [imei, setImei] = useState("");
   const [referencia, setReferencia] = useState<number | undefined>();
@@ -71,6 +73,8 @@ export const AvaliarUsado: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
     const precoVenda = venda ?? conta.venda;
     if (!(precoVenda > 0)) return aviso.alerta("Falta o preço de venda. Informe o preço de referência do modelo.");
     if (emDemo()) return aviso.alerta("Na loja de exemplo a compra não é gravada. Crie sua conta para usar.");
+    const caixa = forma !== "troca" && custo > 0 ? await caixaPara("saida", forma) : { ok: true as const };
+    if (!caixa.ok) return;
     setGravando(true);
     try {
       /*
@@ -81,21 +85,21 @@ export const AvaliarUsado: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
        */
       if (forma !== "troca" && custo > 0) {
         const mov: MovimentoCaixa = {
-          id: uid(),
+          id: `${tentativa.current}-compra`,
           tipo: "saida",
           categoria: "Compra de seminovo",
           descricao: `Compra de usado - ${modelo.trim()}`,
           valor: custo,
           formaPagamento: forma,
           compraEstoque: true,
-          sessaoId: sessaoAberta(sessoes)?.id,
+          sessaoId: caixa.sessaoId,
           data: nowISO(),
         };
         await saveMovimento(mov);
       }
       await saveProduto(
         produtoSeminovo({
-          id: uid(),
+          id: tentativa.current,
           modelo,
           venda: precoVenda,
           custo,

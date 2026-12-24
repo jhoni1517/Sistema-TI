@@ -17,13 +17,15 @@ import {
   X,
   Pizza,
 } from "lucide-react";
+import { caixaPara } from "../components/CaixaFechado";
+import { idDoMovimentoDaVenda, sobrasDaTentativa } from "../lib/tentativa";
 import { aviso } from "../components/Aviso";
 import { useApp } from "../store/AppStore";
 import { BotaoCamera } from "../components/Camera";
 import { SectionTitle, EmptyState, InputNumero } from "../components/ui";
 import { uid, nowISO, brl, txt } from "../lib/format";
-import { deltasApos, faltaNoEstoque, avisoDeFalta } from "../lib/estoque";
-import { proximoNumero as proximoNum, problemaParaNumerar } from "../lib/numeracao";
+import { deltasApos, moverTodos, avisoDeEstoqueParado, faltaNoEstoque, avisoDeFalta } from "../lib/estoque";
+import { problemaParaNumerar } from "../lib/numeracao";
 import { printHTML } from "../lib/print";
 import { reciboPDV } from "../lib/recibo";
 import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
@@ -77,6 +79,7 @@ import {
 } from "../lib/nota";
 import { SITUACAO_NOTA_META } from "../lib/fiscal";
 import { supabase } from "../lib/supabase";
+import { obterLoja } from "../lib/db";
 import type {
   FormaPagamento,
   ItemVenda,
@@ -130,7 +133,7 @@ const BotaoNota: React.FC<{
 
 
 export const PDV: React.FC = () => {
-  const { produtos, clientes, sessoes, vendas, notas, ordens, config, ramo, fontesComFalha, saveVenda, saveMovimento, moverEstoque, saveNota } =
+  const { produtos, clientes, sessoes, notas, ordens, config, ramo, fontesComFalha, movimentos, saveVenda, saveMovimento, removeMovimento, moverEstoque, saveNota, numerar } =
     useApp();
 
   /* Recursos do ramo: numa mercearia não existe pizza nem "sem cebola" */
@@ -170,6 +173,8 @@ export const PDV: React.FC = () => {
 
   const buscaRef = useRef<HTMLInputElement>(null);
   const sessao = useMemo(() => achaSessaoAberta(sessoes), [sessoes]);
+  /** O id e o número da venda que está no carrinho, desde a primeira tentativa */
+  const tentativa = useRef<{ id: string; numero: number } | null>(null);
 
   // O foco volta para a busca depois de qualquer ação: é onde ele precisa
   // estar quando o próximo produto passar pelo leitor.
@@ -241,8 +246,6 @@ export const PDV: React.FC = () => {
   const sugestoes = useMemo(() => sugerirProdutos(produtos, termo), [produtos, termo]);
   /** A primeira forma que ainda não está na venda dividida */
   const formaLivre = FORMAS.map((f) => f.k).find((k) => !parcelas.some((p) => p.forma === k));
-
-  const proximoNumero = useMemo(() => proximoNum(vendas), [vendas]);
 
   const addProduto = (p: Produto, quantidade = 1) => {
     // Sem etiqueta de balança, peso entra com 1 kg e o campo fica editável
@@ -339,11 +342,25 @@ export const PDV: React.FC = () => {
    * pedir para todo mundo esperar. Fica no aparelho porque é uma pausa de
    * minutos, e sobrevive ao F5 porque o navegador do balcão trava.
    */
-  const CHAVE_ESPERA = "sistema-ti:vendas-em-espera";
+  const CHAVE_ANTIGA = "sistema-ti:vendas-em-espera";
+  // Por loja: no computador em que duas lojas entram, a venda guardada de uma
+  // aparecia no balcão da outra.
+  const CHAVE_ESPERA = `${CHAVE_ANTIGA}:${obterLoja() || ""}`;
 
-  const lerEspera = (): { id: string; itens: ItemVenda[]; desconto: number; em: string }[] => {
+  interface VendaEmEspera {
+    id: string;
+    itens: ItemVenda[];
+    desconto: number;
+    em: string;
+    /** Sem estes três, retomar devolvia só os itens: a venda voltava sem cliente */
+    clienteId?: string;
+    parcelas?: Parcela[];
+    trouxe?: Record<string, number>;
+  }
+
+  const lerEspera = (): VendaEmEspera[] => {
     try {
-      const v = JSON.parse(localStorage.getItem(CHAVE_ESPERA) || "[]");
+      const v = JSON.parse(localStorage.getItem(CHAVE_ESPERA) || localStorage.getItem(CHAVE_ANTIGA) || "[]");
       return Array.isArray(v) ? v : [];
     } catch {
       return [];
@@ -354,6 +371,7 @@ export const PDV: React.FC = () => {
     setEspera(lista);
     try {
       localStorage.setItem(CHAVE_ESPERA, JSON.stringify(lista));
+      localStorage.removeItem(CHAVE_ANTIGA);
     } catch {
       /* aparelho sem armazenamento: a espera só não sobrevive ao F5 */
     }
@@ -361,7 +379,7 @@ export const PDV: React.FC = () => {
 
   const segurarVenda = () => {
     if (itens.length === 0) return aviso.alerta("Carrinho vazio.");
-    gravarEspera([...espera, { id: uid(), itens, desconto, em: nowISO() }]);
+    gravarEspera([...espera, { id: uid(), itens, desconto, em: nowISO(), clienteId, parcelas, trouxe }]);
     limpar();
     aviso.sucesso("Venda guardada. Chame o próximo.");
   };
@@ -377,13 +395,18 @@ export const PDV: React.FC = () => {
       }
       gravarEspera([
         ...espera.filter((e) => e.id !== id),
-        { id: uid(), itens, desconto, em: nowISO() },
+        { id: uid(), itens, desconto, em: nowISO(), clienteId, parcelas, trouxe },
       ]);
     } else {
       gravarEspera(espera.filter((e) => e.id !== id));
     }
+    tentativa.current = null;
     setItens(alvo.itens);
     setDesconto(alvo.desconto);
+    setClienteId(alvo.clienteId || "");
+    setParcelas(alvo.parcelas || []);
+    setTrouxe(alvo.trouxe || {});
+    setRecebido(undefined);
     focarBusca();
   };
 
@@ -410,6 +433,7 @@ export const PDV: React.FC = () => {
   };
 
   const limpar = () => {
+    tentativa.current = null;
     setItens([]);
     setDesconto(0);
     setRecebido(undefined);
@@ -463,11 +487,17 @@ export const PDV: React.FC = () => {
     if (semNumero) return aviso.erro(semNumero);
 
     if (gravando) return; // clique duplo no balcão acontece o tempo todo
+    const caixa = await caixaPara("entrada");
+    if (!caixa.ok) return;
     setGravando(true);
 
+    // O id nasce uma vez por carrinho. Falhou no meio e a pessoa apertou de
+    // novo: é a mesma venda, e grava por cima (lib/tentativa.ts).
+    if (!tentativa.current) tentativa.current = { id: uid(), numero: await numerar("vendas") };
+    let dinheiroEntrou = false;
     const venda: Venda = {
-      id: uid(),
-      numero: proximoNumero,
+      id: tentativa.current.id,
+      numero: tentativa.current.numero,
       itens,
       desconto,
       formaPagamento: dividido ? formaPrincipal(parcelas) : forma,
@@ -478,7 +508,7 @@ export const PDV: React.FC = () => {
       valorRecebido: dividido ? undefined : forma === "dinheiro" ? recebido : undefined,
       pagamentos: dividido ? consolidar(parcelas) : undefined,
       clienteId: clienteId || undefined,
-      sessaoId: sessao?.id,
+      sessaoId: caixa.sessaoId,
       criadoEm: nowISO(),
     };
 
@@ -496,7 +526,7 @@ export const PDV: React.FC = () => {
       let movimentoId = "";
       for (const [i, f] of formas.entries()) {
         const movimento: MovimentoCaixa = {
-          id: uid(),
+          id: idDoMovimentoDaVenda(venda.id, i),
           tipo: "entrada",
           categoria: "Venda",
           descricao:
@@ -510,12 +540,16 @@ export const PDV: React.FC = () => {
           // conferir de onde saiu cada número.
           custoRelacionado: i === 0 ? custo : 0,
           data: nowISO(),
-          sessaoId: sessao?.id,
+          sessaoId: caixa.sessaoId,
         };
         await saveMovimento(movimento);
+        dinheiroEntrou = true;
         if (i === 0) movimentoId = movimento.id;
       }
-      await saveVenda({ ...venda, movimentoId });
+      for (const m of sobrasDaTentativa(movimentos, venda.id, formas.length)) {
+        await removeMovimento(m.id, "Venda refeita com outra forma de pagamento");
+      }
+      const gravada = await saveVenda({ ...venda, movimentoId });
 
       /*
        * Uma gravação por produto, e quem SOMA é o banco.
@@ -530,33 +564,36 @@ export const PDV: React.FC = () => {
        * o "dois aparelhos vendendo ao mesmo tempo" que o CLAUDE.md listava
        * como pendente. Agora o banco resolve, num UPDATE que trava a linha.
        */
-      for (const { produto, delta } of deltasApos(itens, produtos)) {
-        await moverEstoque(produto, delta);
-      }
+      const paradas = await moverTodos(moverEstoque, deltasApos(itens, produtos));
+      if (paradas.length > 0) aviso.erro(`Venda ${gravada.numero} registrada. ${avisoDeEstoqueParado(paradas)}`);
 
       // Casco depois do dinheiro e do estoque, e com erro próprio: a venda
       // já está feita, e dizer "não foi possível fechar a venda" aqui faria
       // a pessoa vender de novo.
-      const idaEVolta = lancamentosDaVenda(uid, venda, levou, trouxe);
+      const idaEVolta = lancamentosDaVenda(uid, gravada, levou, trouxe);
       if (idaEVolta.length > 0) {
         try {
           await cascos.salvar(idaEVolta);
         } catch (e) {
           aviso.erro(
-            `Venda ${venda.numero} registrada, mas os cascos NÃO foram anotados. Anote na ficha do cliente (Clientes > Cascos):\n\n` +
+            `Venda ${gravada.numero} registrada, mas os cascos NÃO foram anotados. Anote na ficha do cliente (Clientes > Cascos):\n\n` +
               (e instanceof Error ? e.message : String(e))
           );
         }
       }
 
-      setUltima({ ...venda, movimentoId });
+      setUltima(gravada);
       limpar();
       aviso.sucesso(
         troco > 0 ? `Venda registrada. Troco: ${brl(troco)}` : "Venda registrada."
       );
     } catch (e) {
       aviso.erro(
-        "Não foi possível fechar a venda:\n\n" + (e instanceof Error ? e.message : String(e))
+        "Não foi possível fechar a venda:\n\n" +
+          (e instanceof Error ? e.message : String(e)) +
+          (dinheiroEntrou
+            ? "\n\nO dinheiro JÁ está no caixa. Aperte finalizar de novo com o mesmo carrinho: não lança duas vezes."
+            : "")
       );
     } finally {
       setGravando(false);
@@ -710,8 +747,8 @@ export const PDV: React.FC = () => {
       {!sessao && (
         <p className="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          Nenhum caixa aberto. A venda é registrada assim mesmo, mas fica fora do
-          fechamento do dia. Abra o caixa em Caixa para conferir certo depois.
+          Nenhum caixa aberto. Monte a venda normalmente: na hora de finalizar, o
+          sistema pergunta o troco e abre o caixa ali mesmo.
         </p>
       )}
 
@@ -882,7 +919,7 @@ export const PDV: React.FC = () => {
                     )}
 
                     {/* Preço editável: item avulso nasce sem valor */}
-                    <InputNumero
+                    <InputNumero dinheiro
                       className="input linha-card-fim !w-24 !py-1.5 text-sm"
                       min={0}
                       value={item.precoUnit}
@@ -927,7 +964,7 @@ export const PDV: React.FC = () => {
             </div>
             <div className="flex items-center justify-between py-0.5 text-sm">
               <span className="text-slate-600">Desconto</span>
-              <InputNumero
+              <InputNumero dinheiro
                 className="input !w-24 !py-1 text-right text-sm"
                 value={desconto}
                 onChange={(v) => setDesconto(v ?? 0)}
@@ -963,7 +1000,7 @@ export const PDV: React.FC = () => {
               {forma === "dinheiro" && (
                 <div className="mb-3">
                   <label className="label">Valor recebido</label>
-                  <InputNumero
+                  <InputNumero dinheiro
                     className="input"
                     placeholder={brl(total)}
                     value={recebido}
@@ -1035,7 +1072,7 @@ export const PDV: React.FC = () => {
                     ))}
                   </select>
                   <div className="w-28">
-                    <InputNumero
+                    <InputNumero dinheiro
                       className="input !py-1.5 text-sm"
                       value={pc.valor}
                       onChange={(v) =>
@@ -1087,7 +1124,7 @@ export const PDV: React.FC = () => {
               {parcelas.some((x) => x.forma === "dinheiro") && (
                 <div>
                   <label className="label">Recebido em dinheiro</label>
-                  <InputNumero
+                  <InputNumero dinheiro
                     className="input !py-1.5 text-sm"
                     placeholder={brl(
                       parcelas

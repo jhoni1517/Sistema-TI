@@ -1,6 +1,7 @@
 import { hojeISO, soData, diasAteVencer } from "./contas";
-import { saldoFiado } from "./calc";
-import type { Fiado } from "./types";
+import { custoPecas, saldoFiado } from "./calc";
+import { centavos } from "./pdv";
+import type { Fiado, MovimentoCaixa, OrdemServico } from "./types";
 
 /**
  * Quando uma dívida passa a incomodar.
@@ -125,3 +126,28 @@ export const totalParaCobrar = (
   Math.round(
     fiadosParaCobrar(fiados, hoje, diasParado).reduce((s, x) => s + saldoFiado(x.fiado), 0) * 100
   ) / 100;
+
+/** Categoria do lançamento de caixa que recebe um fiado */
+export const CATEGORIA_FIADO = "Fiado";
+
+/**
+ * O custo das peças que ainda falta lançar quando este fiado é recebido.
+ *
+ * Entregar no fiado não gera lançamento no caixa, então o custo das peças
+ * não tinha onde morar. Quando o cliente pagava, entravam os R$ 800 sem os
+ * R$ 500 da peça: o mês mostrava R$ 800 de lucro num conserto que deu R$ 300.
+ *
+ * Vai inteiro no primeiro recebimento, a mesma regra da OS paga na hora. Se
+ * algum lançamento da OS já levou o custo (sinal, por exemplo), devolve zero.
+ */
+export function custoDoFiado(
+  f: Pick<Fiado, "osId">,
+  ordens: OrdemServico[],
+  movimentos: MovimentoCaixa[]
+): number {
+  if (!f.osId) return 0;
+  const jaTem = movimentos.some((m) => m.osId === f.osId && (Number(m.custoRelacionado) || 0) > 0);
+  if (jaTem) return 0;
+  const os = ordens.find((o) => o.id === f.osId);
+  return os ? centavos(custoPecas(os)) : 0;
+}

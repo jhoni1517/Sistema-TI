@@ -3,6 +3,7 @@ import { emDemo } from "../lib/db";
 import { FechamentoCego } from "../components/FechamentoCego";
 import { carregarSessao } from "../lib/auth";
 import { pedirMotivo } from "../components/motivo";
+import { caixaPara } from "../components/CaixaFechado";
 import { aviso } from "../components/Aviso";
 import {
   Plus,
@@ -26,11 +27,12 @@ import { Modal, Field, SectionTitle, EmptyState, InputNumero } from "../componen
 import { lerDetalhes, gravarDetalhes } from "../lib/preferencias";
 import { sangriaSugerida } from "../lib/desempenho";
 import { precoEfetivo } from "../lib/promocao";
-import { uid, nowISO, brl, formatDate, formatDateTime, txt } from "../lib/format";
+import { uid, nowISO, brl, formatDate, formatDateTime, txt, diaLocal, paraDinheiro } from "../lib/format";
+import { hojeISO } from "../lib/contas";
 import { produtosParaOS } from "../lib/busca";
 import { comandasAbertas } from "../lib/comanda";
 import { TODAS_AS_FORMAS, nomeDaForma } from "../lib/pagamento";
-import { aposBaixa } from "../lib/estoque";
+import { deltasApos, moverTodos, avisoDeEstoqueParado } from "../lib/estoque";
 import { temModulo } from "../lib/ramos";
 import { lucroDoMovimento } from "../lib/calc";
 import { printHTML } from "../lib/print";
@@ -48,6 +50,7 @@ import {
   baseDaLista,
   rotuloDaLista,
   carimboDoLancamento,
+  sessaoDoLancamento,
   totaisParaCongelar,
   problemaNaDataDoLancamento,
   esperadoPorForma,
@@ -77,7 +80,7 @@ interface Extra {
 }
 
 export const Caixa: React.FC = () => {
-  const { movimentos, sessoes, produtos, clientes, comandas, config, ramo, saveMovimento, removeMovimento, saveSessao, saveProduto } = useApp();
+  const { movimentos, sessoes, produtos, clientes, comandas, config, ramo, saveMovimento, removeMovimento, saveSessao, abrirCaixa: abrirNoStore, moverEstoque } = useApp();
   /** Lançamento de movimento em andamento: barra o segundo clique */
   const [lancandoMov, setLancandoMov] = useState(false);
   const [modal, setModal] = useState<TipoMovimento | null>(null);
@@ -145,9 +148,8 @@ export const Caixa: React.FC = () => {
   );
 
   const abrirCaixa = async (valor: number) => {
-    const s: SessaoCaixa = { id: uid(), abertoEm: nowISO(), valorAbertura: valor };
     try {
-      await saveSessao(s);
+      await abrirNoStore(valor);
     } catch (e) {
       // Caixa que não abriu de verdade faz todo lançamento do dia ficar sem
       // sessão, e o fechamento não bate com nada.
@@ -247,11 +249,26 @@ export const Caixa: React.FC = () => {
           " continua existindo sem dinheiro nenhum, e a conferência vai acusar isso."
         : "";
 
+    /*
+     * O que apagar NÃO faz, dito antes. O fechamento já feito fica congelado,
+     * e a peça vendida não volta sozinha para a prateleira: quem apaga achando
+     * que desfez tudo descobre na contagem, meses depois.
+     */
+    const sessao = sessoes.find((x) => x.id === m.sessaoId);
+    const aviso2 =
+      (sessao?.fechadoEm
+        ? `\n\nEste caixa já foi fechado em ${formatDate(sessao.fechadoEm)}. O fechamento impresso não muda, só o resultado do mês.`
+        : "") +
+      ((Number(m.custoRelacionado) || 0) > 0 && m.tipo === "entrada"
+        ? "\n\nA mercadoria NÃO volta sozinha: some de novo em Estoque."
+        : "");
+
     if (
       !confirm(
         `Apagar ${m.tipo === "entrada" ? "a entrada" : m.tipo === "sangria" ? "a sangria" : "a saída"} de ${brl(m.valor)}?\n\n` +
           `${txt(m.descricao)}\n${txt(m.categoria)} · ${formatDateTime(m.data)}` +
           aviso1 +
+          aviso2 +
           "\n\nIsto não pode ser desfeito."
       )
     ) {
@@ -634,20 +651,27 @@ export const Caixa: React.FC = () => {
            * lançamento entra duas vezes no caixa.
            */
           if (lancandoMov) return;
+          // Lançamento de um dia que já passou não entra na gaveta de hoje:
+          // o papel saiu naquele dia. Ver sessaoDoLancamento em lib/caixa.ts.
+          const dia = diaLocal(m.data);
+          let sessaoId = sessaoDoLancamento(dia, sessaoAberta);
+          if (dia === hojeISO()) {
+            const caixa = await caixaPara(m.tipo, m.formaPagamento);
+            if (!caixa.ok) return;
+            sessaoId = caixa.sessaoId;
+          }
           setLancandoMov(true);
           try {
             // Lança o dinheiro primeiro e só então mexe no estoque. Se algo
             // falhar, o erro APARECE — antes a falha era engolida e sobrava
             // baixa de estoque sem lançamento correspondente no caixa.
-            await saveMovimento({ ...m, sessaoId: sessaoAberta?.id, custoRelacionado: extra?.custo });
+            await saveMovimento({ ...m, sessaoId, custoRelacionado: extra?.custo });
             if (extra?.baixa && extra.produtoId) {
-              const prod = produtos.find((p) => p.id === extra.produtoId);
-              if (prod && !prod.servico) {
-                await saveProduto({
-                  ...prod,
-                  quantidade: aposBaixa(prod, extra.quantidade || 1),
-                });
-              }
+              const paradas = await moverTodos(
+                moverEstoque,
+                deltasApos([{ produtoId: extra.produtoId, quantidade: extra.quantidade || 1 }], produtos)
+              );
+              if (paradas.length > 0) aviso.erro(avisoDeEstoqueParado(paradas));
             }
             setModal(null);
             aviso.sucesso(
@@ -693,7 +717,7 @@ export const Caixa: React.FC = () => {
           saldo={saldo}
           emEspecie={resumo.emEspecie}
           mesasAbertas={comandasAbertas(comandas).length}
-          movs={movsSessao}
+          porForma={resumo.porForma}
           onImprimir={imprimirResumo}
           onClose={() => setFechando(false)}
           onConfirm={confirmarFechamento}
@@ -710,7 +734,7 @@ const Resumo: React.FC<{ label: string; value: number; color: string; icon: Reac
   </div>
 );
 
-const AbrirCaixaModal: React.FC<{ open: boolean; onClose: () => void; onConfirm: (v: number) => void }> = ({ open, onClose, onConfirm }) => {
+const AbrirCaixaModal: React.FC<{ open: boolean; onClose: () => void; onConfirm: (v: number) => Promise<void> }> = ({ open, onClose, onConfirm }) => {
   const [valor, setValor] = useState(0);
   const [abrindo, setAbrindo] = useState(false);
 
@@ -725,10 +749,16 @@ const AbrirCaixaModal: React.FC<{ open: boolean; onClose: () => void; onConfirm:
 
   return (
     <Modal open={open} onClose={onClose} title="Abrir caixa" maxWidth="max-w-md"
-      footer={<><button className="btn-secondary" onClick={onClose}>Cancelar</button><button className="btn-success" disabled={abrindo} onClick={() => { if (abrindo) return; setAbrindo(true); onConfirm(valor); }}>{abrindo ? "Abrindo..." : "Abrir caixa"}</button></>}
+      footer={<><button className="btn-secondary" onClick={onClose}>Cancelar</button><button className="btn-success" disabled={abrindo} onClick={async () => {
+        if (abrindo) return;
+        setAbrindo(true);
+        // Volta mesmo quando dá erro: o botão ficava preso em "Abrindo...".
+        await onConfirm(valor);
+        setAbrindo(false);
+      }}>{abrindo ? "Abrindo..." : "Abrir caixa"}</button></>}
     >
       <Field label="Valor de abertura (troco inicial)">
-        <InputNumero autoFocus value={valor} onChange={(v) => setValor(v ?? 0)} />
+        <InputNumero dinheiro autoFocus value={valor} onChange={(v) => setValor(v ?? 0)} />
       </Field>
     </Modal>
   );
@@ -742,7 +772,8 @@ const MovimentoModal: React.FC<{
   onClose: () => void;
   onSave: (m: MovimentoCaixa, extra?: Extra) => void;
 }> = ({ tipo, produtos, clientes, onClose, onSave }) => {
-  const { ramo } = useApp();
+  const { ramo, sessoes } = useApp();
+  const sessaoAberta = achaSessaoAberta(sessoes);
   const [descricao, setDescricao] = useState("");
   const [valor, setValor] = useState(0);
   const [categoria, setCategoria] = useState("");
@@ -761,7 +792,7 @@ const MovimentoModal: React.FC<{
   const [gravando, setGravando] = useState(false);
   /* A data do lançamento. Nasce hoje — é o caso de quase todo lançamento —
      e existe para o dia em que se percebe a compra da semana passada. */
-  const [dia, setDia] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dia, setDia] = useState(hojeISO);
 
   React.useEffect(() => {
     if (tipo) {
@@ -776,7 +807,7 @@ const MovimentoModal: React.FC<{
       setBaixa(true);
       setBuscaProd("");
       setClienteId("");
-      setDia(new Date().toISOString().slice(0, 10));
+      setDia(hojeISO());
       setGravando(false);
     }
   }, [tipo]);
@@ -812,6 +843,7 @@ const MovimentoModal: React.FC<{
 
   const salvar = () => {
     if (valor <= 0) return aviso.alerta("Informe um valor válido.");
+    if (prodId && !(quantidade > 0)) return aviso.alerta("Informe a quantidade vendida.");
     const probData = problemaNaDataDoLancamento(dia);
     if (probData) return aviso.alerta(probData);
     // Clique duplo no balcão acontece o tempo todo, e aqui ele vira dinheiro
@@ -865,7 +897,7 @@ const MovimentoModal: React.FC<{
                   {filtroProd.map((p) => (
                     <button key={p.id} type="button" className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50" onMouseDown={() => pickProduto(p)}>
                       <span className="text-slate-700">{p.nome}</span>
-                      <span className="font-semibold text-emerald-600">{brl(p.preco)}</span>
+                      <span className="font-semibold text-emerald-600">{brl(precoEfetivo(p))}</span>
                     </button>
                   ))}
                 </div>
@@ -878,7 +910,7 @@ const MovimentoModal: React.FC<{
         {tipo === "entrada" && prodId && (
           <div className="grid grid-cols-2 items-end gap-4">
             <Field label="Quantidade">
-              <InputNumero min={1} value={quantidade} onChange={(v) => setQtd(Math.max(1, v ?? 1))} />
+              <InputNumero min={0} value={quantidade} onChange={(v) => setQtd(v ?? 0)} />
             </Field>
             <label className="flex items-center gap-2 pb-2 text-sm text-slate-600">
               <input type="checkbox" className="h-4 w-4" checked={baixa} onChange={(e) => setBaixa(e.target.checked)} />
@@ -893,7 +925,7 @@ const MovimentoModal: React.FC<{
 
         <div className="grid grid-cols-2 gap-4">
           <Field label="Valor (R$)">
-            <InputNumero value={valor} onChange={(v) => setValor(v ?? 0)} />
+            <InputNumero dinheiro value={valor} onChange={(v) => setValor(v ?? 0)} />
           </Field>
           {tipo !== "sangria" && (
             <Field label="Categoria">
@@ -915,12 +947,13 @@ const MovimentoModal: React.FC<{
             type="date"
             className="input"
             value={dia}
-            max={new Date().toISOString().slice(0, 10)}
+            max={hojeISO()}
             onChange={(e) => setDia(e.target.value)}
           />
-          {dia !== new Date().toISOString().slice(0, 10) && (
+          {dia !== hojeISO() && (
             <p className="mt-1 text-xs text-amber-600">
-              Lançamento retroativo: entra no fechamento do dia {dia.split("-").reverse().join("/")}, não no de hoje.
+              Entra no dia {dia.split("-").reverse().join("/")} do histórico e no mês dele.
+              {!sessaoDoLancamento(dia, sessaoAberta) && " O caixa de hoje e o fechamento já feito não mudam."}
             </p>
           )}
         </Field>
@@ -983,16 +1016,13 @@ const FecharCaixaModal: React.FC<{
   emEspecie: number;
   /** Mesas ainda abertas. O que elas pagarem NÃO entra neste fechamento. */
   mesasAbertas: number;
-  movs: MovimentoCaixa[];
+  /** Do resumo, e não somado aqui: forma vazia e "Dinheiro" são o mesmo balde */
+  porForma: Record<string, number>;
   onImprimir: () => void;
   onClose: () => void;
   onConfirm: (contado?: number) => void;
-}> = ({ abertura, entradas, saidas, sangrias, saldo, emEspecie, mesasAbertas, movs, onImprimir, onClose, onConfirm }) => {
-  const formas = useMemo(() => {
-    const map: Record<string, number> = {};
-    movs.filter((m) => m.tipo === "entrada").forEach((m) => (map[m.formaPagamento] = (map[m.formaPagamento] || 0) + m.valor));
-    return Object.entries(map);
-  }, [movs]);
+}> = ({ abertura, entradas, saidas, sangrias, saldo, emEspecie, mesasAbertas, porForma, onImprimir, onClose, onConfirm }) => {
+  const formas = Object.entries(porForma);
 
   // Texto, e não número, porque campo vazio precisa ser diferente de zero:
   // "não contei" e "contei e deu zero" são conclusões bem diferentes.
@@ -1007,7 +1037,7 @@ const FecharCaixaModal: React.FC<{
    * Avisa e não trava: restaurante fecha o caixa com mesa comendo, e travar
    * o fechamento por isso prenderia o caixa numa fila que não é dele.
    */
-  const contado = contadoTxt.trim() === "" ? undefined : Number(contadoTxt.replace(",", "."));
+  const contado = contadoTxt.trim() === "" ? undefined : paraDinheiro(contadoTxt) ?? NaN;
   const invalido = contado !== undefined && Number.isNaN(contado);
   /*
    * Contra o que está EM ESPÉCIE, nunca contra o saldo. O saldo soma cartão

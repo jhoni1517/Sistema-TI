@@ -1,3 +1,4 @@
+import { hojeISO } from "../lib/contas";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Hourglass, X } from "lucide-react";
@@ -47,7 +48,7 @@ export const AvisoTeste: React.FC = () => {
     if (!loja || !emTeste(loja) || !loja.criadoEm || !loja.venceEm) return null;
     const passos = primeirosPassos(config, { produtos: produtos.length, ordens: ordens.length, vendas: vendas.length }, temOS);
     return {
-      ...diasDoTeste(loja.criadoEm, loja.venceEm, new Date().toISOString().slice(0, 10)),
+      ...diasDoTeste(loja.criadoEm, loja.venceEm, hojeISO()),
       passosCompletos: passos.every((p) => p.feito),
       ordens: ordens.length,
       vendas: vendas.length,

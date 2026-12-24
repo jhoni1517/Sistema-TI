@@ -12,6 +12,15 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Caixa fechado não perde mais dinheiro
+Recebeu com o caixa fechado? O sistema pergunta o troco, abre o caixa ali mesmo e o valor entra no fechamento do dia.
+Rota: /caixa
+
+## 2026-12-24 · Fiado desconta o sinal
+Quem deu sinal e levou o resto no fiado fica devendo só o que falta. E o lucro do mês já desconta o custo das peças.
+Rota: /a-receber
+Módulo: os
+
 ## 2026-10-13 · Lote com validade
 Na entrada de mercadoria, a validade de cada lote. O alerta segue o lote que sai primeiro, e o caixa avisa se a venda sai do lote vencido.
 Rota: /estoque

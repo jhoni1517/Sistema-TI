@@ -242,9 +242,16 @@ export async function registrarMovimento(mov, origem = "") {
   if (!res.ok) throw new Error(`Banco respondeu ${res.status}: ${await res.text()}`);
 }
 
+/** Meia-noite de hoje no relógio da loja (UTC-3), em UTC */
+export function inicioDoDiaDaLoja(agora = new Date()) {
+  return new Date(agora.getTime() - 3 * 3600000).toISOString().slice(0, 10) + "T03:00:00.000Z";
+}
+
 /** Resumo do caixa: saldo do dia (ou da sessão aberta) */
 export async function resumoCaixa() {
-  const hoje = new Date().toISOString().slice(0, 10);
+  // O dia da LOJA começa às 03:00 em UTC. Cortar a data em UTC fazia o
+  // /saldo das 21h em diante responder zero, com a loja aberta e vendendo.
+  const hoje = inicioDoDiaDaLoja();
   const lojaId = await lojaDoRobo();
   /*
    * Sem loja, o filtro saía vazio e a chave de serviço somava o caixa de

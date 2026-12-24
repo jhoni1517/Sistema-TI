@@ -6,14 +6,16 @@ import React, {
   useCallback,
   useRef,
 } from "react";
-import { db, sincronizarPendentes, leituraAtual, emDemo } from "../lib/db";
+import { db, sincronizarPendentes, leituraAtual, emDemo, moverEstoqueNaNuvem, maiorNumeroNaNuvem } from "../lib/db";
+import { sessaoAberta } from "../lib/caixa";
+import { proximoNumero } from "../lib/numeracao";
 import { podeRecarregar } from "../lib/recarga";
 import { grama } from "../lib/estoque";
 import { aplicarGarantiaDoNivel } from "../lib/niveis";
 import { novoRegistro, descontoAcima, type AcaoAuditoria } from "../lib/auditoria";
 import { totalOS } from "../lib/calc";
 import { precisaDePin, gerarPin } from "../lib/retirada";
-import { uid } from "../lib/format";
+import { uid, nowISO } from "../lib/format";
 import { supabase } from "../lib/supabase";
 import { tamanhoDaFila } from "../lib/fila";
 import { paraNuvem, precisaGravarNaNuvem } from "../lib/config";
@@ -135,6 +137,10 @@ interface AppState {
   /** Registra na auditoria. Não derruba a ação se falhar: avisa. */
   auditar: (acao: AcaoAuditoria, dados: { alvo: string; antes?: unknown; depois?: unknown; valor?: number | null; motivo?: string | null }) => Promise<void>;
   saveSessao: (s: SessaoCaixa) => Promise<void>;
+  /** Abre o caixa, ou devolve o que outro aparelho já abriu */
+  abrirCaixa: (valorAbertura: number) => Promise<SessaoCaixa>;
+  /** O próximo número, conferido no banco na hora */
+  numerar: (tabela: "vendas" | "ordens") => Promise<number>;
   saveFiado: (f: Fiado) => Promise<void>;
   removeFiado: (id: string) => Promise<void>;
   saveCategoria: (c: Categoria) => Promise<void>;
@@ -149,7 +155,8 @@ interface AppState {
   removeComanda: (id: string) => Promise<void>;
   saveTarefa: (t: TarefaDiaria) => Promise<void>;
   removeTarefa: (id: string) => Promise<void>;
-  saveVenda: (v: Venda) => Promise<void>;
+  /** Devolve a venda como ficou no banco: o número pode ter mudado */
+  saveVenda: (v: Venda) => Promise<Venda>;
   saveMeta: (m: Meta) => Promise<void>;
   removeMeta: (id: string) => Promise<void>;
   saveCotacao: (c: Cotacao) => Promise<void>;
@@ -590,22 +597,16 @@ export const AppProvider: React.FC<{
       return;
     }
     if (!supabase) return;
-    const { data, error } = await supabase.rpc("mover_estoque", {
-      p_produto: produto.id,
-      p_qtd: delta,
-    });
+    const saldo = await moverEstoqueNaNuvem(produto.id, delta);
 
-    if (error) {
-      const semFuncao =
-        /function .*mover_estoque|does not exist|schema cache/i.test(error.message || "");
-      if (!semFuncao) throw new Error(error.message);
+    if (saldo === undefined) {
       /*
-       * Grava direto, e não pela ação `saveProduto`.
+       * semFuncao: a migração do estoque ainda não rodou neste banco.
        *
-       * Ação chamando ação esconde de quem lê quem é o dono do try/catch —
-       * e o `salvar-com-erro.test.ts` reprova isso, com razão. Aqui o erro
-       * SOBE para a tela, que é quem mostra a mensagem: quem chama
-       * `moverEstoque` está no meio de uma venda e já tem o try/catch.
+       * Grava direto, e não pela ação `saveProduto`. Ação chamando ação
+       * esconde de quem lê quem é o dono do try/catch — e o
+       * `salvar-com-erro.test.ts` reprova isso, com razão. Aqui o erro SOBE
+       * para quem chamou, que está no meio de uma venda e já trata.
        */
       const recalculado = await db.produtos.save({
         ...produto,
@@ -615,9 +616,15 @@ export const AppProvider: React.FC<{
       return;
     }
 
-    // O saldo NOVO vem do banco: é ele que vale, e não a conta da tela.
-    const quantidade = typeof data === "number" ? data : grama(atual + delta);
-    setProdutos((prev) => prev.map((x) => (x.id === produto.id ? { ...x, quantidade } : x)));
+    // O saldo NOVO vem do banco: é ele que vale, e não a conta da tela. Sem
+    // internet ele ainda não existe, e a tela mostra a conta até sincronizar.
+    setProdutos((prev) =>
+      prev.map((x) =>
+        x.id === produto.id
+          ? { ...x, quantidade: saldo ?? grama((Number(x.quantidade) || 0) + delta) }
+          : x
+      )
+    );
   };
 
   const saveMovimento = async (m: MovimentoCaixa) => {
@@ -666,6 +673,32 @@ export const AppProvider: React.FC<{
       return [...prev, gravado];
     });
   };
+
+  /**
+   * Abre o caixa, conferindo antes se alguém já abriu.
+   *
+   * A tela sabe do que carregou. Balcão e celular abriam cada um o seu, e o
+   * dinheiro do dia ficava repartido em dois caixas que não fechavam. Sem
+   * internet vale o que a tela sabe.
+   */
+  const abrirCaixa = async (valorAbertura: number): Promise<SessaoCaixa> => {
+    const conhecidas = await db.sessoes.all().catch(() => sessoes);
+    const jaAberta = sessaoAberta(conhecidas);
+    if (jaAberta) {
+      aviso.info("O caixa já tinha sido aberto em outro aparelho. Usando aquele.");
+      setSessoes((prev) => [...prev.filter((x) => x.id !== jaAberta.id), jaAberta]);
+      return jaAberta;
+    }
+    const nova = await db.sessoes.save({ id: uid(), abertoEm: nowISO(), valorAbertura });
+    setSessoes((prev) => [...prev, nova]);
+    return nova;
+  };
+
+  const numerar = async (tabela: "vendas" | "ordens"): Promise<number> =>
+    Math.max(
+      proximoNumero(tabela === "vendas" ? vendas : ordens),
+      (await maiorNumeroNaNuvem(tabela)) + 1
+    );
 
   const saveFiado = async (f: Fiado) => {
     // `gravado` e não `f`: o banco preenche colunas que a tela não tem
@@ -853,7 +886,7 @@ export const AppProvider: React.FC<{
     setRamoAparelho(r);
   };
 
-  const saveVenda = async (v: Venda) => {
+  const saveVenda = async (v: Venda): Promise<Venda> => {
     const antes = vendas.find((x) => x.id === v.id);
     // `gravado` e não `v`: o banco preenche colunas que a tela não tem
     // como saber (o segredo do rastreio é uma), e guardar o objeto que
@@ -868,7 +901,7 @@ export const AppProvider: React.FC<{
       }
       return [...prev, gravado];
     });
-    const alvo = `Venda ${v.numero}`;
+    const alvo = `Venda ${gravado.numero}`;
     if (!antes && v.desconto > 0) {
       const bruto = v.itens.reduce((t, it) => t + (it.precoUnit || 0) * (it.quantidade || 0), 0);
       const pct = descontoAcima(bruto, v.desconto, config.descontoAuditado);
@@ -877,6 +910,7 @@ export const AppProvider: React.FC<{
     for (const d of (v.devolucoes || []).slice((antes?.devolucoes || []).length)) {
       await auditar("venda_cancelada", { alvo, depois: d, valor: d.valor, motivo: d.motivo });
     }
+    return gravado;
   };
   const saveMeta = async (m: Meta) => {
     // `gravado` e não `m`: o banco preenche colunas que a tela não tem
@@ -1007,6 +1041,8 @@ export const AppProvider: React.FC<{
     removeMovimento,
     auditar,
     saveSessao,
+    abrirCaixa,
+    numerar,
     saveFiado,
     removeFiado,
     saveCategoria,

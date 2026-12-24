@@ -124,9 +124,29 @@ com nome e valor.
 antes e RECUSA, dizendo que nada foi perdido — senão a pessoa refaz a venda
 inteira achando que sumiu.
 
-Continua faltando resolver dois aparelhos vendendo ao mesmo tempo: isso o
-banco resolveria com uma sequência. Enquanto não existe, pelo menos não se
-erra sozinho.
+Dois aparelhos ao mesmo tempo: a tela pergunta o maior número ao banco na
+hora (`numerar`), e o gatilho `numero_sem_repetir` troca o que ainda assim
+repetir. Por isso `saveVenda` devolve a venda gravada: o número pode ter
+mudado, e o cupom usa o que voltou.
+
+### Tentar de novo não pode lançar de novo
+
+Dinheiro entra, a etapa seguinte falha, a pessoa aperta outra vez. Com id
+sorteado a cada clique, cada tentativa era um lançamento novo. O id de
+dinheiro sai do próprio recebimento (`lib/tentativa.ts`): repetir grava por
+cima. E a mensagem de erro diz se o dinheiro JÁ entrou.
+
+### Data de lançamento é o dia da loja
+
+Vencimento é data pura. Lançamento é instante em UTC, e cortar os dez
+primeiros caracteres joga a venda das 22h para o dia seguinte. Use `dayKey`,
+`monthKey` ou `soData`; o `dia-da-loja.test.ts` reprova o corte cru.
+
+### Dinheiro sem caixa aberto some do fechamento
+
+Toda tela que lança no caixa chama `caixaPara()` antes de gravar. Com o caixa
+fechado, ele abre ali mesmo. Estoque sobe e desce por `moverTodos`, nunca
+regravando o produto.
 
 ### Gravação sem tratamento de erro é a pior classe de bug
 

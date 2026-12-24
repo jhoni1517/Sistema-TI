@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { caixaPara } from "../components/CaixaFechado";
 import { aviso } from "../components/Aviso";
 import QRCode from "qrcode";
 import {
@@ -143,7 +144,7 @@ import {
   problemaNaFonte,
   textoDaFonte,
 } from "../lib/entrada-os";
-import { saldosApos } from "../lib/estoque";
+import { deltasApos, moverTodos, avisoDeEstoqueParado } from "../lib/estoque";
 import { proximoNumero as proximoNum, problemaParaNumerar } from "../lib/numeracao";
 import { aoApagarOrdem, textoDaConfirmacao } from "../lib/exclusao";
 import {
@@ -226,7 +227,7 @@ export const novaOS = (numero: number): OrdemServico => ({
 });
 
 export const OrdensServico: React.FC = () => {
-  const { ordens, clientes, produtos, sessoes, movimentos, fiados, config, fontesComFalha, saveOrdem, removeOrdem, saveMovimento, saveProduto, saveFiado, auditar } = useApp();
+  const { ordens, clientes, produtos, movimentos, fiados, config, fontesComFalha, saveOrdem, removeOrdem, saveMovimento, moverEstoque, numerar, saveFiado, auditar } = useApp();
   /*
    * Código de retirada. A conferência vem ANTES do dinheiro: desistir no
    * meio não pode deixar lançamento no caixa de um aparelho que ficou.
@@ -357,7 +358,11 @@ export const OrdensServico: React.FC = () => {
     }
 
     try {
-      await saveOrdem({ ...editando, atualizadoEm: nowISO() });
+      // O número foi reservado quando a janela abriu. O outro aparelho pode
+      // ter aberto uma OS nesse meio tempo, e o cliente acompanha o conserto
+      // pelo número: confere de novo na hora de gravar.
+      const numero = nova ? await numerar("ordens") : editando.numero;
+      await saveOrdem({ ...editando, numero, atualizadoEm: nowISO() });
     } catch (e) {
       // Sem isto a janela fechava como se tivesse gravado. Coluna faltando
       // ou assinatura vencida derrubam a gravação em silêncio, e a OS que o
@@ -457,9 +462,10 @@ export const OrdensServico: React.FC = () => {
       }
       aBaixar.push({ produtoId: prod.id, quantidade: Number(p.quantidade) || 0 });
     }
-    for (const { produto, quantidade } of saldosApos(aBaixar, produtos)) {
-      await saveProduto({ ...produto, quantidade });
-    }
+    // Quem soma é o banco. Regravar o produto inteiro com o saldo da tela
+    // desfazia a venda que o outro aparelho acabou de fazer.
+    const paradas = await moverTodos(moverEstoque, deltasApos(aBaixar, produtos));
+    if (paradas.length > 0) aviso.erro(avisoDeEstoqueParado(paradas));
 
     if (semVinculo.length > 0) {
       aviso.alerta(
@@ -938,13 +944,16 @@ export const OrdensServico: React.FC = () => {
 
             if (registrando) return; // clique duplo no balcão acontece o tempo todo
             if (entrega && !(await conferirRetirada(detalhe))) return;
+            const caixa = await caixaPara("entrada");
+            if (!caixa.ok) return;
             setRegistrando(true);
-            let dinheiroEntrou = false;
+            // Quanto JÁ entrou, e não um sim ou não: com duas formas, a
+            // segunda pode falhar com a primeira no caixa.
+            let entrou = 0;
             try {
               // O dinheiro ENTRA primeiro. Se a gravação falhar, o estoque não
               // é baixado — antes o erro sumia e sobrava aparelho entregue sem
               // lançamento nenhum no caixa.
-              const sessaoAberta = sessoes.find((s) => !s.fechadoEm);
               /*
                * Um lançamento POR FORMA, igual ao PDV e à comanda.
                *
@@ -986,11 +995,11 @@ export const OrdensServico: React.FC = () => {
                   custoRelacionado: entrega && i === 0 ? custo : 0,
                   // Sem isto, uma OS paga com o caixa aberto não entrava no
                   // fechamento daquela sessão e a conta do dia não batia.
-                  sessaoId: sessaoAberta?.id,
+                  sessaoId: caixa.sessaoId,
                   data: nowISO(),
                 });
+                entrou += f.valor;
               }
-              dinheiroEntrou = true;
 
               /*
                * O resto vira dívida ANTES da baixa do estoque, pela mesma
@@ -1045,7 +1054,10 @@ export const OrdensServico: React.FC = () => {
                 "Não foi possível concluir a entrega:\n\n" +
                   (e instanceof Error ? e.message : String(e)) +
                   "\n\n" +
-                  (dinheiroEntrou
+                  (entrou > 0 && entrou < conta.agora
+                    ? `ATENÇÃO: ${brl(entrou)} JÁ entraram no caixa e ${brl(conta.agora - entrou)} não. ` +
+                      "Abra a OS de novo: ela mostra quanto ainda falta receber."
+                    : entrou > 0
                     ? `ATENÇÃO: os ${brl(conta.agora)} JÁ entraram no caixa. NÃO receba de novo. ` +
                       "O que faltou foi a baixa das peças e a entrega — acerte em Estoque " +
                       "e mude o status da OS na mão."
@@ -1090,7 +1102,13 @@ export const OrdensServico: React.FC = () => {
           onFiado={async () => {
             if (escolhaPendente(detalhe)) return;
             const guarda = guardaDaEntrega(detalhe);
-            const aDever = totalDaEntrega(detalhe, guarda);
+            // O sinal já pago abate: sem isto o cliente que deu R$ 300 num
+            // conserto de R$ 800 saía devendo R$ 800.
+            const jaPago = recebidoDaOS(movimentos, detalhe.id);
+            const aDever = faltaNaOS(totalDaEntrega(detalhe, guarda), movimentos, detalhe.id);
+            if (!(aDever > 0)) {
+              return aviso.alerta("Não há o que lançar no fiado: esta OS está paga ou sem valor.");
+            }
             // O teto do fiado é decisão do dono, tomada uma vez. Aqui ela só
             // é lembrada — quem está no balcão ainda pode autorizar, porque
             // sistema que não deixa fazer nada é contornado por fora.
@@ -1101,9 +1119,11 @@ export const OrdensServico: React.FC = () => {
             ) {
               return;
             }
-            if (!semPagamento({ ...detalhe, status: "entregue" })) {
+            // Só pergunta quando já existe DÍVIDA. Sinal pago não é segunda
+            // dívida: ele acabou de ser descontado aqui em cima.
+            if (fiados.some((f) => f.osId === detalhe.id)) {
               const ok = confirm(
-                `A ${codigoOS(detalhe.numero)} já tem pagamento registrado.\n\n` +
+                `A ${codigoOS(detalhe.numero)} já tem fiado lançado.\n\n` +
                   "Lançar fiado agora cria uma segunda dívida para o cliente.\n\n" +
                   "É um serviço novo?"
               );
@@ -1114,12 +1134,20 @@ export const OrdensServico: React.FC = () => {
             setRegistrando(true);
             let fiadoEntrou = false;
             try {
+              // Com sinal no caixa, o custo das peças vai nele. Sem sinal, vai
+              // no primeiro recebimento do fiado (custoDoFiado, lib/fiado.ts).
+              const doSinal = lancamentoParaOCusto(movimentos, detalhe.id);
+              const custo = custoPecas(detalhe);
+              if (doSinal && custo > 0) {
+                await saveMovimento({ ...doSinal, custoRelacionado: custo });
+              }
               await saveFiado({
                 id: uid(),
                 clienteId: detalhe.clienteId,
                 descricao:
                   `${codigoOS(detalhe.numero)} · ${detalhe.marca} ${detalhe.modelo}` +
-                  (guarda > 0 ? ` (inclui guarda ${brl(guarda)})` : ""),
+                  (guarda > 0 ? ` (inclui guarda ${brl(guarda)})` : "") +
+                  (jaPago > 0 ? ` (já pagou ${brl(jaPago)})` : ""),
                 osId: detalhe.id,
                 valor: aDever,
                 pagamentos: [],
@@ -2734,7 +2762,7 @@ export const OSDetalhe: React.FC<{
               <span className="text-sm font-semibold text-emerald-800">Receber e entregar:</span>
               {!dividido && <SeletorDeForma forma={forma} onForma={setForma} />}
               {!dividido && parcial && (
-                <InputNumero
+                <InputNumero dinheiro
                   className="input !w-28 !py-1.5 text-sm"
                   min={0}
                   value={valorParcial}

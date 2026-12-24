@@ -101,11 +101,12 @@ describe("função do banco e coluna falam a mesma língua", () => {
      *
      * O teste prende os dois lados: o desvio existe, e ele é estreito.
      */
-    const store = readFileSync(join(raiz, "src", "store", "AppStore.tsx"), "utf8");
-    const trecho = store.slice(store.indexOf("const moverEstoque"));
+    const nuvem = readFileSync(join(raiz, "src", "lib", "db.ts"), "utf8");
+    const trecho = nuvem.slice(nuvem.indexOf("function moverEstoqueNaNuvem"));
     expect(trecho).toContain("does not exist");
     expect(trecho).toContain("schema cache");
     // Erro que não é ausência de função tem que virar exceção.
-    expect(trecho).toMatch(/if \(!semFuncao\) throw new Error/);
+    // Só a falta de internet escapa, e essa vai para a fila.
+    expect(trecho).toMatch(/if \(!ehFalhaDeRede\(erro\)\) throw erro/);
   });
 });

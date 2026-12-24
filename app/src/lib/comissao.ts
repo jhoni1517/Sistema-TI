@@ -1,3 +1,4 @@
+import { hojeISO } from "./contas";
 import { soData } from "./contas";
 import { txt, normalizar, brl, formatDate } from "./format";
 import { centavos } from "./pdv";
@@ -193,6 +194,6 @@ export function reciboComissao(c: Comissao, mes: string, nomeLoja: string): stri
     <p style="font-size:18px;margin-top:10px">Comissão: <b>${brl(c.valor)}</b></p>
     <p style="margin-top:40px">Recebi a quantia acima em ____/____/______.</p>
     <p style="margin-top:40px;border-top:1px solid #000;width:70%;padding-top:4px">${esc(c.tecnico)}</p>
-    <p style="font-size:10px;color:#555;margin-top:20px">Emitido em ${formatDate(new Date().toISOString().slice(0, 10))}</p>
+    <p style="font-size:10px;color:#555;margin-top:20px">Emitido em ${formatDate(hojeISO())}</p>
   </div>`;
 }

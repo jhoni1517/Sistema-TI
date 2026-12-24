@@ -20,7 +20,15 @@ export interface DadosResumo {
 
 const FINAIS = ["entregue", "cancelada"];
 const n = (v: unknown) => Number(v) || 0;
-const dia = (iso?: string) => String(iso || "").slice(0, 10);
+/**
+ * O dia no relógio da loja (UTC-3), e não em Greenwich: a venda das 22h de
+ * domingo caía na segunda e sumia do resumo da semana que ela fechou.
+ */
+const dia = (iso?: string) => {
+  const t = String(iso || "");
+  const ms = t.length > 10 ? Date.parse(t) : NaN;
+  return Number.isNaN(ms) ? t.slice(0, 10) : new Date(ms - 3 * 3600000).toISOString().slice(0, 10);
+};
 const brl = (v: number) =>
   "R$ " + (Math.round(v * 100) / 100).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 

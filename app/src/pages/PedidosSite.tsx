@@ -6,7 +6,7 @@ import { Modal } from "../components/ui";
 import { aviso } from "../components/Aviso";
 import { db } from "../lib/db";
 import { brl, formatDate, nowISO, uid, whatsappLink } from "../lib/format";
-import { proximoNumero, problemaParaNumerar } from "../lib/numeracao";
+import { problemaParaNumerar } from "../lib/numeracao";
 import { clienteDoPedido, nomeDoProblema, ordenarPedidos, osDoPedido, mensagemWhatsApp } from "../lib/orcamento-online";
 import type { PedidoSite } from "../lib/types";
 import { novaOS } from "./OrdensServico";
@@ -25,7 +25,7 @@ const telefoneOk = (t: string) => {
  * preço que o site mostrou.
  */
 export const PedidosSite: React.FC = () => {
-  const { ordens, clientes, fontesComFalha, saveCliente, saveOrdem, config } = useApp();
+  const { numerar, clientes, fontesComFalha, saveCliente, saveOrdem, config } = useApp();
   const navigate = useNavigate();
   const [lista, setLista] = useState<PedidoSite[] | null>(null);
   const [erro, setErro] = useState("");
@@ -64,7 +64,7 @@ export const PedidosSite: React.FC = () => {
         cli = { id: uid(), nome: p.nome.trim(), telefone: p.telefone.replace(/\D/g, ""), criadoEm: nowISO() };
         await saveCliente(cli);
       }
-      const os = { ...novaOS(proximoNumero(ordens)), clienteId: cli.id, ...osDoPedido(p) };
+      const os = { ...novaOS(await numerar("ordens")), clienteId: cli.id, ...osDoPedido(p) };
       await saveOrdem(os);
       await mudar(p, { status: "convertido", osId: os.id });
       navigate("/ordens", { state: { abrirOS: os.id } });

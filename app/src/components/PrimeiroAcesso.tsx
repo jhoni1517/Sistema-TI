@@ -1,3 +1,4 @@
+import { hojeISO } from "../lib/contas";
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, FileSpreadsheet, Package, X } from "lucide-react";
@@ -49,7 +50,7 @@ export const PrimeiroAcesso: React.FC<{ onFechar: () => void }> = ({ onFechar })
   const guardar = (mudou: Partial<EstadoOnboarding>) =>
     saveConfig({
       ...config,
-      primeirosPassos: { inicio: estado.inicio || nowISO().slice(0, 10), ...estado, ...mudou },
+      primeirosPassos: { inicio: estado.inicio || hojeISO(), ...estado, ...mudou },
     });
 
   const ir = (p: PassoId) => {

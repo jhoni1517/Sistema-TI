@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AvisoDePix } from "./AvisoDePix";
+import { CaixaFechado } from "./CaixaFechado";
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { BuscaGlobal } from "./BuscaGlobal";
 import { AvisoAssinatura } from "./AvisoAssinatura";
@@ -161,6 +162,7 @@ export const Layout: React.FC<{
     <div className="ponte flex min-h-screen bg-papel">
       {/* Pix pelo link que caiu com o sistema aberto. Ver AvisoDePix. */}
       <AvisoDePix />
+      <CaixaFechado />
       <AplicarIndicacao dono={sessao?.perfil?.papel === "dono"} />
       {assistente && <PrimeiroAcesso onFechar={() => setAssistenteFechado(true)} />}
       {/* Overlay mobile */}

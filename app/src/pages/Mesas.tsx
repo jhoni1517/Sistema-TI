@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
+import { caixaPara } from "../components/CaixaFechado";
+import { idDoMovimentoDaVenda, sobrasDaTentativa } from "../lib/tentativa";
 import { aviso } from "../components/Aviso";
 import { Plus, Trash2, Utensils, Receipt, Clock, Pizza, X, AlertTriangle } from "lucide-react";
 import { useApp } from "../store/AppStore";
@@ -8,7 +10,7 @@ import { uid, nowISO, brl, txt, formatDateTime } from "../lib/format";
 import { temRecurso } from "../lib/ramos";
 import { produtosParaOS } from "../lib/busca";
 import { precoEfetivo } from "../lib/promocao";
-import { saldosApos } from "../lib/estoque";
+import { deltasApos, moverTodos, avisoDeEstoqueParado } from "../lib/estoque";
 import { proximoNumero, problemaParaNumerar } from "../lib/numeracao";
 import { custoVenda } from "../lib/pdv";
 import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
@@ -75,7 +77,10 @@ export const Mesas: React.FC = () => {
     saveComanda,
     saveVenda,
     saveMovimento,
-    saveProduto,
+    moverEstoque,
+    movimentos,
+    removeMovimento,
+    numerar,
   } = useApp();
 
   const [abertaId, setAbertaId] = useState<string | null>(null);
@@ -254,21 +259,27 @@ export const Mesas: React.FC = () => {
     const problemaNum = problemaParaNumerar(fontesComFalha, "vendas", "uma venda");
     if (problemaNum) return aviso.erro(problemaNum);
 
+    const caixa = await caixaPara("entrada");
+    if (!caixa.ok) return;
     setGravando(true);
+    // Uma comanda fecha uma vez só, então o id da venda sai do id dela:
+    // tentar de novo depois de um erro não lança o dinheiro em dobro.
+    const vendaId = `${c.id}-venda`;
+    const numero = vendas.find((v) => v.id === vendaId)?.numero ?? (await numerar("vendas"));
     // A taxa de serviço entra como LINHA da venda: é assim que ela aparece
     // no cupom com o nome dela, e sem produtoId ela não passa pelo estoque.
     const itens: ItemVenda[] = itensParaVenda(c);
     const formas = consolidar(parcelas);
 
     const venda: Venda = {
-      id: uid(),
-      numero: proximoNumero(vendas),
+      id: vendaId,
+      numero,
       itens,
       desconto: Math.max(0, Number(c.desconto) || 0),
       formaPagamento: formaPrincipal(formas),
       pagamentos: formas.length > 1 ? formas : undefined,
       clienteId: c.clienteId,
-      sessaoId: sessao?.id,
+      sessaoId: caixa.sessaoId,
       criadoEm: nowISO(),
     } as Venda;
 
@@ -283,7 +294,7 @@ export const Mesas: React.FC = () => {
       let movimentoId = "";
       for (const [i, f] of formas.entries()) {
         const movimento: MovimentoCaixa = {
-          id: uid(),
+          id: idDoMovimentoDaVenda(vendaId, i),
           tipo: "entrada",
           categoria: "Venda",
           descricao:
@@ -296,7 +307,7 @@ export const Mesas: React.FC = () => {
           // as formas de pagamento não significa nada.
           custoRelacionado: i === 0 ? custo : 0,
           data: nowISO(),
-          sessaoId: sessao?.id,
+          sessaoId: caixa.sessaoId,
         } as MovimentoCaixa;
         await saveMovimento(movimento);
         if (i === 0) movimentoId = movimento.id;
@@ -304,9 +315,12 @@ export const Mesas: React.FC = () => {
 
       await saveVenda({ ...venda, movimentoId });
 
-      for (const { produto, quantidade } of saldosApos(itens, produtos)) {
-        await saveProduto({ ...produto, quantidade });
+      for (const m of sobrasDaTentativa(movimentos, vendaId, formas.length)) {
+        await removeMovimento(m.id, "Conta refeita com outra forma de pagamento");
       }
+
+      const paradas = await moverTodos(moverEstoque, deltasApos(itens, produtos));
+      if (paradas.length > 0) aviso.erro(avisoDeEstoqueParado(paradas));
 
       await saveComanda({
         ...c,
@@ -343,13 +357,13 @@ export const Mesas: React.FC = () => {
         }
       />
 
-      {/* O mesmo aviso do PDV: sem caixa aberto o dinheiro entra, mas fica
-          fora do fechamento do dia — e ninguém confere o que não aparece. */}
+      {/* O mesmo aviso do PDV: com o caixa fechado, o fechamento da
+          conta abre um antes. Ver components/CaixaFechado.tsx. */}
       {!sessao && (
         <p className="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          Nenhum caixa aberto. A mesa fecha assim mesmo, mas fica fora do
-          fechamento do dia. Abra o caixa em Caixa para conferir certo depois.
+          Nenhum caixa aberto. Ao fechar a conta, o sistema pergunta o troco e
+          abre o caixa ali mesmo.
         </p>
       )}
 

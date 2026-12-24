@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useRef, useMemo, useState } from "react";
 import { BotaoCamera } from "./Camera";
 import { ClipboardCheck, Search, AlertTriangle } from "lucide-react";
 import { aviso } from "./Aviso";
@@ -33,6 +33,8 @@ export const Inventario: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [soDivergentes, setSoDivergentes] = useState(false);
   const [gravando, setGravando] = useState(false);
 
+  /** Um id por contagem: tentar de novo não lança a perda duas vezes */
+  const tentativa = useRef(uid());
   const sessao = useMemo(() => achaSessaoAberta(sessoes), [sessoes]);
   const resumo = useMemo(() => conferirInventario(produtos, contagem), [produtos, contagem]);
   const divergentes = new Set(resumo.divergentes.map((d) => d.produtoId));
@@ -80,7 +82,7 @@ export const Inventario: React.FC<{ onClose: () => void }> = ({ onClose }) => {
        */
       if (resumo.faltando > 0) {
         const mov: MovimentoCaixa = {
-          id: uid(),
+          id: tentativa.current,
           tipo: "saida",
           categoria: "Perda de estoque",
           descricao: descricaoDoAjuste(resumo),

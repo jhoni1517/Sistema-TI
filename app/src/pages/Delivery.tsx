@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { caixaPara } from "../components/CaixaFechado";
+import { idDoMovimentoDaVenda, sobrasDaTentativa } from "../lib/tentativa";
 import { aviso } from "../components/Aviso";
 import { Plus, Trash2, Bike, Receipt, Pizza, MapPin, Phone, X } from "lucide-react";
 import { useApp } from "../store/AppStore";
@@ -8,7 +10,7 @@ import { uid, nowISO, brl, txt, abrirWhatsapp } from "../lib/format";
 import { temRecurso } from "../lib/ramos";
 import { produtosParaOS } from "../lib/busca";
 import { precoEfetivo } from "../lib/promocao";
-import { saldosApos } from "../lib/estoque";
+import { deltasApos, moverTodos, avisoDeEstoqueParado } from "../lib/estoque";
 import { proximoNumero, problemaParaNumerar } from "../lib/numeracao";
 import { custoVenda } from "../lib/pdv";
 import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
@@ -72,7 +74,10 @@ export const Delivery: React.FC = () => {
     saveComanda,
     saveVenda,
     saveMovimento,
-    saveProduto,
+    moverEstoque,
+    movimentos,
+    removeMovimento,
+    numerar,
   } = useApp();
 
   const [abertoId, setAbertoId] = useState<string | null>(null);
@@ -217,7 +222,13 @@ export const Delivery: React.FC = () => {
     const problemaNum = problemaParaNumerar(fontesComFalha, "vendas", "uma venda");
     if (problemaNum) return aviso.erro(problemaNum);
 
+    const caixa = await caixaPara("entrada");
+    if (!caixa.ok) return;
     setGravando(true);
+    // Uma comanda fecha uma vez só, então o id da venda sai do id dela:
+    // tentar de novo depois de um erro não lança o dinheiro em dobro.
+    const vendaId = `${c.id}-venda`;
+    const numero = vendas.find((v) => v.id === vendaId)?.numero ?? (await numerar("vendas"));
     const itens: ItemVenda[] = itensAtivos(c).map(
       ({ id: _i, preparo: _p, pedidoEm: _pe, prontoEm: _pr, cancelado: _c, motivoCancelamento: _m, ...resto }) =>
         resto
@@ -241,7 +252,7 @@ export const Delivery: React.FC = () => {
       let movimentoId = "";
       for (const [i, f] of formas.entries()) {
         const movimento: MovimentoCaixa = {
-          id: uid(),
+          id: idDoMovimentoDaVenda(vendaId, i),
           tipo: "entrada",
           categoria: "Venda",
           descricao: `Entrega ${c.numero} - ${txt(c.endereco).slice(0, 40)}`,
@@ -250,28 +261,31 @@ export const Delivery: React.FC = () => {
           clienteId: c.clienteId,
           custoRelacionado: i === 0 ? custo : 0,
           data: nowISO(),
-          sessaoId: sessao?.id,
+          sessaoId: caixa.sessaoId,
         } as MovimentoCaixa;
         await saveMovimento(movimento);
         if (i === 0) movimentoId = movimento.id;
       }
 
       const venda: Venda = {
-        id: uid(),
-        numero: proximoNumero(vendas),
+        id: vendaId,
+        numero,
         itens,
         desconto: Math.max(0, Number(c.desconto) || 0),
         formaPagamento: formaPrincipal(formas),
         clienteId: c.clienteId,
-        sessaoId: sessao?.id,
+        sessaoId: caixa.sessaoId,
         movimentoId,
         criadoEm: nowISO(),
       } as Venda;
       await saveVenda(venda);
 
-      for (const { produto, quantidade } of saldosApos(itens, produtos)) {
-        await saveProduto({ ...produto, quantidade });
+      for (const m of sobrasDaTentativa(movimentos, vendaId, formas.length)) {
+        await removeMovimento(m.id, "Conta refeita com outra forma de pagamento");
       }
+
+      const paradas = await moverTodos(moverEstoque, deltasApos(itens, produtos));
+      if (paradas.length > 0) aviso.erro(avisoDeEstoqueParado(paradas));
 
       await saveComanda({
         ...c,
@@ -312,8 +326,8 @@ export const Delivery: React.FC = () => {
       {!sessao && (
         <p className="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
           <X size={16} className="mt-0.5 shrink-0" />
-          Nenhum caixa aberto. O pedido fecha assim mesmo, mas fica fora do
-          fechamento do dia.
+          Nenhum caixa aberto. Ao receber o pedido, o sistema pergunta o troco e
+          abre o caixa ali mesmo.
         </p>
       )}
 

@@ -1,3 +1,4 @@
+import { diaLocal } from "./format";
 import { txt, normalizar } from "./format";
 import { somarDiasISO } from "./orcamento-online";
 import type { RegistroAuditoria } from "./types";
@@ -93,7 +94,7 @@ export function filtrarAuditoria(lista: RegistroAuditoria[], f: FiltroAuditoria)
   const busca = normalizar(f.busca);
   return lista
     .filter((r) => {
-      const dia = txt(r.criadoEm).slice(0, 10);
+      const dia = diaLocal(r.criadoEm);
       if (f.acao && r.acao !== f.acao) return false;
       if (f.usuario && r.usuario !== f.usuario) return false;
       if (f.de && dia < f.de) return false;
@@ -124,7 +125,7 @@ export function alertasDoDia(lista: RegistroAuditoria[], hoje: string): AlertaAu
   const inicio = somarDiasISO(hoje, -30);
   const conta = new Map<string, { hoje: number; antes: number }>();
   for (const r of lista) {
-    const dia = txt(r.criadoEm).slice(0, 10);
+    const dia = diaLocal(r.criadoEm);
     if (dia < inicio || dia > hoje) continue;
     const k = `${r.acao}|${r.usuario || "?"}`;
     const c = conta.get(k) || { hoje: 0, antes: 0 };

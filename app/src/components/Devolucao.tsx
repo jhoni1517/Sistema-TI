@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from "react";
 import { problemaNoMotivo } from "../lib/auditoria";
 import { Undo2, Search, AlertTriangle } from "lucide-react";
+import { caixaPara } from "./CaixaFechado";
 import { aviso } from "./Aviso";
 import { Modal, Field, InputNumero } from "./ui";
 import { useApp } from "../store/AppStore";
-import { saldosApos } from "../lib/estoque";
+import { deltasApos, moverTodos, avisoDeEstoqueParado } from "../lib/estoque";
 import { uid, nowISO, brl, formatDateTime } from "../lib/format";
 import { normalizar } from "../lib/busca";
-import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
+import { precisaDeCaixaAberto } from "../lib/caixa";
 import {
   calcularDevolucao,
   problemaNaDevolucao,
@@ -30,14 +31,13 @@ import type { MovimentoCaixa, Venda } from "../lib/types";
  * gravações.
  */
 export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { vendas, produtos, sessoes, saveVenda, saveMovimento, saveProduto } = useApp();
+  const { vendas, produtos, saveVenda, saveMovimento, moverEstoque } = useApp();
   const [busca, setBusca] = useState("");
   const [venda, setVenda] = useState<Venda | null>(null);
   const [escolha, setEscolha] = useState<Devolvidos>({});
   const [motivo, setMotivo] = useState("");
   const [gravando, setGravando] = useState(false);
 
-  const sessao = useMemo(() => achaSessaoAberta(sessoes), [sessoes]);
 
   /** As últimas vendas que ainda têm o que devolver */
   const candidatas = useMemo(() => {
@@ -82,6 +82,11 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       return;
     }
 
+    const formas = formasDaDevolucao(venda, resumo.valor);
+    const papel = formas.find((f) => precisaDeCaixaAberto("saida", f.forma));
+    const caixa = await caixaPara("saida", (papel || formas[0])?.forma);
+    if (!caixa.ok) return;
+
     setGravando(true);
     try {
       // O dinheiro SAI primeiro, como na venda: se algo falhar depois, sobra
@@ -92,12 +97,12 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       // uma venda de R$ 190 no crédito e R$ 10 em espécie por um lançamento
       // só, na forma principal, dizia que a maquininha estornou R$ 200 e
       // deixava os R$ 10 que saíram da gaveta sem origem no papel.
-      const formas = formasDaDevolucao(venda, resumo.valor);
       const base = nowISO();
       let movimentoId = "";
       for (const [i, f] of formas.entries()) {
         const movimento: MovimentoCaixa = {
-          id: uid(),
+          // Sai da própria devolução: tentar de novo grava por cima.
+          id: `${venda.id}-dev-${(venda.devolucoes || []).length}-${i}`,
           tipo: "saida",
           categoria: "Devolução",
           descricao:
@@ -106,7 +111,7 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             (motivo ? ` - ${motivo}` : ""),
           valor: f.valor,
           formaPagamento: f.forma,
-          sessaoId: sessao?.id,
+          sessaoId: caixa.sessaoId,
           // Estorna o custo da venda desfeita: sem isso o CMV do mês continua
           // contando mercadoria que voltou para a prateleira. Vai INTEIRO no
           // primeiro lançamento — repartir o custo entre formas de pagamento
@@ -143,9 +148,8 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       }
       // Uma gravação por produto, com o saldo final: devolver duas linhas do
       // mesmo item somava uma só, porque a segunda lia o saldo velho.
-      for (const { produto, quantidade } of saldosApos(resumo.itens, produtos, "retorno")) {
-        await saveProduto({ ...produto, quantidade });
-      }
+      const paradas = await moverTodos(moverEstoque, deltasApos(resumo.itens, produtos, "retorno"));
+      if (paradas.length > 0) aviso.erro(avisoDeEstoqueParado(paradas));
 
       if (semVolta.length > 0) {
         aviso.alerta(
@@ -317,14 +321,6 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               {problema}
-            </p>
-          )}
-
-          {!sessao && (
-            <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-              Nenhum caixa aberto. A saída é registrada assim mesmo, mas fica fora do
-              fechamento do dia.
             </p>
           )}
         </div>

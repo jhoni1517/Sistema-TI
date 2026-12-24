@@ -1,4 +1,5 @@
-import { txt, codigoOS, formatDate, brl } from "./format";
+import { txt, codigoOS, formatDate, brl, diaLocal } from "./format";
+import { CATEGORIA_FIADO } from "./fiado";
 import { centavos } from "./pdv";
 import { totalOS } from "./calc";
 import { saldoFiado } from "./calc";
@@ -148,7 +149,10 @@ function ordensPagasDuasVezes(d: Dados): Achado[] {
 
   for (const m of d.movimentos) {
     const id = txt(m.osId);
-    if (!id || m.tipo !== "entrada") continue;
+    // Parcela de fiado recebida não conta aqui: a dívida inteira já entra na
+    // conta logo abaixo, e somar as duas acusaria cobrança em dobro em toda
+    // OS que o cliente levou fiado e pagou direitinho.
+    if (!id || m.tipo !== "entrada" || m.categoria === CATEGORIA_FIADO) continue;
     const atual = porOrdem.get(id) || { caixa: 0, fiado: 0, valor: 0 };
     atual.caixa += 1;
     atual.valor = centavos(atual.valor + n(m.valor));
@@ -241,9 +245,9 @@ function fiadosOrfaos(d: Dados): Achado[] {
  * madrugada, e uma mesa aberta às 23h não é problema à meia-noite e meia.
  */
 function comandasEsquecidas(d: Dados, hoje = new Date()): Achado[] {
-  const hojeISO = hoje.toISOString().slice(0, 10);
+  const hojeISO = diaLocal(hoje.toISOString());
   return (d.comandas || [])
-    .filter((c) => c.status === "aberta" && txt(c.abertaEm).slice(0, 10) < hojeISO)
+    .filter((c) => c.status === "aberta" && diaLocal(c.abertaEm) < hojeISO)
     .map((c) => ({
       gravidade: "erro" as const,
       tipo: "comanda-esquecida",
@@ -270,7 +274,7 @@ function comandasEsquecidas(d: Dados, hoje = new Date()): Achado[] {
  * três linhas idênticas na tela e nenhuma delas é lida.
  */
 function fiadosParados(d: Dados, hoje = new Date()): Achado[] {
-  const dia = hoje.toISOString().slice(0, 10);
+  const dia = diaLocal(hoje.toISOString());
   const porCliente = new Map<string, { valor: number; dias: number; quantos: number }>();
 
   for (const { fiado, estado } of fiadosParaCobrar(d.fiados || [], dia)) {
