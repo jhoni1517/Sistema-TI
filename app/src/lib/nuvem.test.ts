@@ -13,7 +13,7 @@ const { banco, memoria } = vi.hoisted(() => {
   };
   return {
     memoria,
-    banco: { linhas: [] as { id: string; numero: number }[], rpc: [] as unknown[], erro: "", travado: false },
+    banco: { linhas: [] as { id: string; numero: number }[], rpc: [] as unknown[], erro: "", travado: false, respostaPerdida: false, semBaixaUnica: false },
   };
 });
 
@@ -40,6 +40,10 @@ vi.mock("./supabase", () => {
       rpc: async (nome: string, args: unknown) => {
         if (banco.erro) return { data: null, error: { message: banco.erro } };
         banco.rpc.push([nome, args]);
+        if (banco.semBaixaUnica && nome === "mover_estoque_uma_vez")
+          return { data: null, error: { message: "Could not find the function public.mover_estoque_uma_vez in the schema cache" } };
+        // O pior caso: o banco gravou, e a internet caiu na volta.
+        if (banco.respostaPerdida) return { data: null, error: { message: "TypeError: Failed to fetch" } };
         return { data: 4, error: null };
       },
     },
@@ -51,7 +55,7 @@ import { fila } from "./fila";
 
 beforeEach(() => {
   memoria.clear();
-  Object.assign(banco, { linhas: [], rpc: [], erro: "", travado: false });
+  Object.assign(banco, { linhas: [], rpc: [], erro: "", travado: false, respostaPerdida: false, semBaixaUnica: false });
 });
 const linhas = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i), numero: i + 1 }));
 
@@ -79,6 +83,8 @@ describe("numerar", () => {
   });
 });
 
+const ids = () => (banco.rpc as [string, { p_id: string }][]).map((c) => c[1].p_id);
+
 describe("estoque sem internet", () => {
   it("duas vendas do mesmo produto viram duas baixas na fila, e sobem", async () => {
     banco.erro = "TypeError: Failed to fetch";
@@ -88,10 +94,19 @@ describe("estoque sem internet", () => {
     banco.erro = "";
     expect((await sincronizarPendentes()).gravados).toBe(2);
     expect(banco.rpc).toEqual([
-      ["mover_estoque", { p_produto: "p1", p_qtd: -1 }],
-      ["mover_estoque", { p_produto: "p1", p_qtd: -2 }],
+      ["mover_estoque_uma_vez", { p_id: expect.any(String), p_produto: "p1", p_qtd: -1 }],
+      ["mover_estoque_uma_vez", { p_id: expect.any(String), p_produto: "p1", p_qtd: -2 }],
     ]);
+    expect(new Set(ids()).size).toBe(2);
     expect(fila()).toHaveLength(0);
+  });
+  it("gravou e a resposta se perdeu: a fila repete com o MESMO id", async () => {
+    banco.respostaPerdida = true;
+    expect(await moverEstoqueNaNuvem("p1", -1)).toBeNull();
+    banco.respostaPerdida = false;
+    await sincronizarPendentes();
+    expect(ids()).toHaveLength(2);
+    expect(new Set(ids()).size).toBe(1);
   });
   it("recusa do banco aparece, não vai para a fila", async () => {
     banco.erro = "Produto não encontrado ou inacessível (p1)";
@@ -101,5 +116,12 @@ describe("estoque sem internet", () => {
   it("banco sem a função cai no caminho antigo", async () => {
     banco.erro = "Could not find the function public.mover_estoque in the schema cache";
     expect(await moverEstoqueNaNuvem("p1", -1)).toBeUndefined();
+  });
+  // Fica por último: o aparelho guarda que este banco não tem a trava.
+  it("banco sem a trava nova continua baixando, e pergunta uma vez só", async () => {
+    banco.semBaixaUnica = true;
+    expect(await moverEstoqueNaNuvem("p1", -1)).toBe(4);
+    expect(await moverEstoqueNaNuvem("p1", -1)).toBe(4);
+    expect((banco.rpc as [string][]).map((c) => c[0])).toEqual(["mover_estoque_uma_vez", "mover_estoque", "mover_estoque"]);
   });
 });

@@ -876,15 +876,30 @@ export async function moverEstoqueNaNuvem(
 ): Promise<number | null | undefined> {
   if (!supabase) return undefined;
   escritas++;
-  const { data, error } = await supabase.rpc("mover_estoque", { p_produto: produtoId, p_qtd: delta });
+  // O id nasce ANTES da primeira tentativa. Se o banco gravar e a internet
+  // cair na volta, a fila repete com o mesmo id e o banco sabe que já fez.
+  const linha = { id: crypto.randomUUID(), p_produto: produtoId, p_qtd: delta };
+  const { data, error } = await baixarNoBanco(linha);
   if (!error) return typeof data === "number" ? data : null;
   if (semFuncaoDeEstoque(error.message)) return undefined;
   const erro = new Error(error.message);
-  if (!ehFalhaDeRede(erro)) throw erro;
-  // Um id por movimento: a fila troca linha de mesmo id, e duas vendas do
-  // mesmo produto sem internet são duas baixas.
-  enfileirar(FILA_ESTOQUE, { id: crypto.randomUUID(), p_produto: produtoId, p_qtd: delta });
+  if (!ehFalhaDeRede(erro)) throw traduzirErroGravacao(error);
+  enfileirar(FILA_ESTOQUE, linha);
   return null;
+}
+
+/** Fica verdadeiro no banco que ainda não rodou supabase-migracao-baixa-unica.sql */
+let semBaixaUnica = false;
+
+async function baixarNoBanco(linha: Record<string, unknown>) {
+  const { id: p_id, p_produto, p_qtd } = linha;
+  if (!semBaixaUnica) {
+    const r = await supabase!.rpc("mover_estoque_uma_vez", { p_id, p_produto, p_qtd });
+    if (!r.error || !/mover_estoque_uma_vez/.test(r.error.message)) return r;
+    // Sem a migração a loja continua vendendo, só que sem a trava.
+    semBaixaUnica = true;
+  }
+  return supabase!.rpc("mover_estoque", { p_produto, p_qtd });
 }
 
 const semFuncaoDeEstoque = (msg?: string): boolean =>
@@ -920,7 +935,7 @@ export async function sincronizarPendentes() {
   return descarregar(async (tabela, linha) => {
     if (!supabaseEnabled || !supabase) throw new Error("Nuvem desligada");
     if (tabela === FILA_ESTOQUE) {
-      const { error } = await supabase.rpc("mover_estoque", { p_produto: linha.p_produto, p_qtd: linha.p_qtd });
+      const { error } = await baixarNoBanco(linha);
       if (error) throw traduzirErroGravacao(error);
       return;
     }
