@@ -34,12 +34,13 @@ essa baixa.
 
 ## 3. Estoque
 
-- [ ] Busca e leitor no topo, lista logo abaixo
-- [ ] Três botões (Novo item, Entrada, Contagem) e "Mais"
-- [ ] Uma linha de resumo no lugar dos quatro cartões
-- [ ] Separar acabou, acabando e parado
-- [ ] Corrigir quantidade e preço na própria linha
-- [ ] Histórico do produto (e a trava de baixa repetida)
+- [x] Busca e leitor no topo, lista logo abaixo
+- [x] Três botões (Novo item, Entrada, Contagem) e "Mais"
+- [x] Uma linha de resumo no lugar dos quatro cartões
+- [x] Separar acabou, acabando e parado
+- [x] Corrigir quantidade e preço na própria linha
+- [x] Histórico do produto
+- [ ] Trava de baixa repetida quando a internet cai no meio (precisa de SQL)
 
 ## 4. Ordem de serviço
 
