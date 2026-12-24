@@ -215,7 +215,7 @@ describe("a previsão de caixa", () => {
  */
 describe("a tela de Renda fixa usa a mesma regra", () => {
   const tela = readFileSync(new URL("../pages/Renda.tsx", import.meta.url), "utf8")
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\{\s*\/\*(?:(?!\*\/)[\s\S])*\*\/\s*\}/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 

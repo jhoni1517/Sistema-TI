@@ -39,7 +39,7 @@ const ler = (rel: string): string => readFileSync(new URL(rel, raiz), "utf8");
 /** Comentário que EXPLICA o vazamento não pode contar como o vazamento */
 const semComentarios = (fonte: string): string =>
   fonte
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\{\s*\/\*(?:(?!\*\/)[\s\S])*\*\/\s*\}/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 

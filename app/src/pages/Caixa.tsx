@@ -18,6 +18,7 @@ import {
   Trash2,
   Printer,
   Search,
+  MessageCircle,
   Receipt,
   History,
   ListOrdered,
@@ -29,7 +30,8 @@ import { Modal, Field, SectionTitle, EmptyState, InputNumero } from "../componen
 import { lerDetalhes, gravarDetalhes } from "../lib/preferencias";
 import { sangriaSugerida } from "../lib/desempenho";
 import { precoEfetivo } from "../lib/promocao";
-import { uid, nowISO, brl, formatDate, formatDateTime, txt, diaLocal, paraDinheiro } from "../lib/format";
+import { fraseDaGaveta, linhasDoResumo, resumoDoDia, textoDoResumo } from "../lib/resumo-dia";
+import { abrirWhatsapp, uid, nowISO, brl, formatDate, formatDateTime, txt, diaLocal, paraDinheiro } from "../lib/format";
 import { hojeISO } from "../lib/contas";
 import { produtosParaOS } from "../lib/busca";
 import { comandasAbertas } from "../lib/comanda";
@@ -165,6 +167,8 @@ export const Caixa: React.FC = () => {
   // Quem fecha: vai para a sessão e separa a diferença por funcionário.
   /** Esperado congelado quando o fechamento cego começou; null = janela fechada */
   const [cego, setCego] = useState<Record<string, number> | null>(null);
+  /** No cego, o resumo só abre depois de a pessoa ver a sobra ou a falta */
+  const [resumoDepois, setResumoDepois] = useState<SessaoCaixa | null>(null);
   const [quem, setQuem] = useState<{ nome: string; id: string }>({ nome: "", id: "" });
   useEffect(() => {
     carregarSessao()
@@ -178,7 +182,7 @@ export const Caixa: React.FC = () => {
   ): Promise<boolean> => {
     if (!sessaoAberta) return false;
     try {
-      await saveSessao({
+      const fechada: SessaoCaixa = {
         ...sessaoAberta,
         ...(cego ? { ...cego, cego: true } : {}),
         fechadoPor: quem.nome || (emDemo() ? "Você (exemplo)" : undefined),
@@ -202,11 +206,15 @@ export const Caixa: React.FC = () => {
          * uma sessão já fechada e assinada.
          */
         totaisFechamento: totaisParaCongelar(resumo),
-      });
+      };
+      await saveSessao(fechada);
       // No cego, a janela continua aberta para mostrar o resultado.
       if (!cego) {
         setFechando(false);
-        aviso.sucesso("Caixa fechado. O resumo fica guardado na aba Fechamentos.");
+        // O resumo na tela é a confirmação. Um aviso por cima cobria os botões.
+        setVerSessao(fechada);
+      } else {
+        setResumoDepois(fechada);
       }
       return true;
     } catch (e) {
@@ -712,7 +720,11 @@ export const Caixa: React.FC = () => {
         <FechamentoCego
           esperado={cego}
           mesasAbertas={comandasAbertas(comandas).length}
-          onClose={() => setCego(null)}
+          onClose={() => {
+            setCego(null);
+            setVerSessao(resumoDepois);
+            setResumoDepois(null);
+          }}
           onConfirm={(contadoPorForma) => confirmarFechamento(contadoPorForma.dinheiro, { contadoPorForma, esperadoPorForma: cego })}
         />
       )}
@@ -1072,7 +1084,7 @@ const FecharCaixaModal: React.FC<{
           <Linha label="Saídas / despesas" value={`- ${brl(saidas)}`} cls="text-red-600" />
           <Linha label="Sangrias" value={`- ${brl(sangrias)}`} cls="text-amber-600" />
           <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 font-semibold">
-            <span className="text-slate-600">Saldo do dia (com cartão e Pix)</span>
+            <span className="text-slate-600">Saldo com cartão e Pix</span>
             <span>{brl(saldo)}</span>
           </div>
           {/* Este é o número que a mão confere. Ele vem depois do saldo e em
@@ -1258,6 +1270,12 @@ const DetalheFechamento: React.FC<{
   const movs = movimentosDaSessao(sessao, movimentos);
   const r = resumoCaixa(sessao, movs);
   const conf = conferencia(r);
+  const { vendas, ordens, fiados, config } = useApp();
+  const dia = useMemo(
+    () => resumoDoDia(sessao, { movimentos, vendas, ordens, fiados }),
+    [sessao, movimentos, vendas, ordens, fiados]
+  );
+  const gaveta = fraseDaGaveta(sessao, movimentos);
 
   return (
     <Modal
@@ -1269,6 +1287,13 @@ const DetalheFechamento: React.FC<{
         <>
           <button className="btn-secondary" onClick={onImprimir}>
             <Printer size={16} /> Imprimir
+          </button>
+          {/* Sem número: abre a lista de contatos, e a pessoa escolhe o dono. */}
+          <button
+            className="btn-secondary"
+            onClick={() => abrirWhatsapp("", textoDoResumo(txt(config.nomeLoja), sessao, dia, gaveta))}
+          >
+            <MessageCircle size={16} /> Mandar
           </button>
           <button className="btn-primary" onClick={onClose}>
             Fechar
@@ -1282,6 +1307,33 @@ const DetalheFechamento: React.FC<{
           {sessao.fechadoEm ? formatDateTime(sessao.fechadoEm) : "-"}
           {sessao.fechadoPor ? ` por ${sessao.fechadoPor}` : ""}
         </p>
+
+        <div className="resumo-dia">
+          <div className="numeros">
+            <p>
+              <span>Entrou</span>
+              <b className="valor">{brl(dia.entrou)}</b>
+            </p>
+            {/* No cego quem fecha é funcionário: a margem não é assunto dele. */}
+            {!sessao.cego && (
+              <p>
+                <span>Lucro do dia</span>
+                <b className="valor">{brl(dia.sobrou)}</b>
+              </p>
+            )}
+          </div>
+          <p className="conferiu" data-conf={conf}>{gaveta}</p>
+          <ul>
+            {linhasDoResumo(dia).map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+            {dia.maisVendidos.length > 0 && (
+              <li>
+                Mais saiu: {dia.maisVendidos.map((x) => `${x.nome} (${x.quantidade.toLocaleString("pt-BR")})`).join(", ")}
+              </li>
+            )}
+          </ul>
+        </div>
 
         {sessao.contadoPorForma && sessao.esperadoPorForma && (
           <div className="rounded-xl border border-slate-200 p-3 text-sm">
@@ -1306,11 +1358,14 @@ const DetalheFechamento: React.FC<{
           <Linha label="Saídas / despesas" value={`- ${brl(r.saidas)}`} cls="text-red-600" />
           <Linha label="Sangrias" value={`- ${brl(r.sangrias)}`} cls="text-amber-600" />
           <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 text-lg font-bold">
-            <span>Saldo esperado</span>
+            <span>Saldo com cartão e Pix</span>
             <span>{brl(r.saldo)}</span>
           </div>
           {r.contado !== undefined && (
             <>
+              {/* Sem esta linha a conta não fechava para quem lê: o saldo soma
+                  cartão e Pix, e a gaveta se confere contra o papel. */}
+              <Linha label="Esperado em papel" value={brl(r.emEspecie)} />
               <Linha label="Contado na gaveta" value={brl(r.contado)} />
               <div className="mt-1 flex items-center justify-between">
                 <span className={`badge ${CONFERENCIA_META[conf].cor}`}>

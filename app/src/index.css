@@ -703,6 +703,15 @@ body {
 .passos-os > button[aria-current] { border-bottom-color: rgb(var(--sinal)); color: rgb(var(--tinta)); }
 .falta-os { padding: 10px 12px; border-left: 5px solid rgb(var(--sinal)); background: rgb(var(--concreto)); color: rgb(var(--tinta)); font-weight: 600; }
 
+/* Resumo do dia, ao fechar o caixa */
+.resumo-dia { border: 1px solid rgb(var(--linha)); border-radius: 6px; color: rgb(var(--tinta)); }
+.resumo-dia .numeros { display: flex; flex-wrap: wrap; gap: 10px 24px; padding: 14px 16px; }
+.resumo-dia .numeros span { display: block; font-size: 0.9375rem; color: rgb(var(--tinta-suave)); }
+.resumo-dia .numeros b { font-size: 1.5rem; line-height: 1.2; }
+.resumo-dia .conferiu { padding: 10px 16px; border-left: 5px solid rgb(var(--tinta-suave)); background: rgb(var(--concreto)); font-weight: 600; }
+.resumo-dia .conferiu[data-conf="falta"], .resumo-dia .conferiu[data-conf="sobra"] { border-left-color: rgb(var(--sinal)); }
+.resumo-dia ul { padding: 10px 16px 14px; line-height: 1.7; }
+
 /* O que fazer agora com esta OS, no alto do detalhe */
 .agora-os { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid rgb(var(--linha)); border-left: 5px solid rgb(var(--tinta-suave)); border-radius: 6px; font-weight: 600; color: rgb(var(--tinta)); }
 .agora-os[data-nivel="urgente"] { border-left-color: rgb(var(--sinal)); }
