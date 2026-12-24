@@ -1944,7 +1944,7 @@ const OSForm: React.FC<{
                 }}
                 className="chip bg-white text-slate-600 ring-1 ring-slate-200"
               >
-                Em 3 níveis (econômica, recomendada, premium)
+                Econômica, recomendada e premium
               </button>
             )}
           </div>

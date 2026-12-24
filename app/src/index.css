@@ -301,7 +301,7 @@ body {
     @apply btn bg-red-600 text-white hover:bg-red-700 focus:ring-red-500;
   }
   .btn-success {
-    @apply btn bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-500;
+    @apply btn bg-emerald-700 text-white hover:bg-emerald-800 focus:ring-emerald-500;
   }
   .btn-ghost {
     @apply btn text-tinta-suave hover:bg-concreto;
@@ -445,7 +445,7 @@ body {
    * texto, não de um botão. 36px no celular, 28px no computador.
    */
   .chip {
-    @apply inline-flex min-h-[2.25rem] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 font-semibold transition-colors sm:min-h-[1.75rem];
+    @apply inline-flex min-h-[2.25rem] max-w-full shrink-0 items-center justify-center gap-1.5 rounded-full px-3 font-semibold transition-colors sm:min-h-[1.75rem];
   }
   /* Valor em dinheiro, IMEI, nº de OS: letra de etiqueta térmica e
      algarismo de largura fixa. Sem tabular, R$ 111,11 fica mais estreito
@@ -518,6 +518,22 @@ body {
 :where(.ponte) :where(.border, .border-b, .border-t, .border-l, .border-r, .border-y, .border-x) {
   border-color: rgb(var(--linha));
 }
+
+/*
+ * LETRA MIÚDA. Quase quinhentos textos do sistema tinham 12px, e alguns 10px:
+ * prazo, telefone, "faltam 2 dias". No balcão, com o aparelho a um braço de
+ * distância, é o que ninguém consegue ler. Cresce aqui, e não em cada tela.
+ */
+.ponte .text-xs { font-size: 0.84375rem; line-height: 1.2rem; }
+.ponte .text-\[10px\], .ponte .text-\[11px\] { font-size: 0.8125rem; }
+
+/* Ícone ao lado de texto comprido era esmagado até virar um risco */
+.ponte .lucide { flex-shrink: 0; }
+
+/* Verde, âmbar e laranja 600 não passam de 3,8:1 no papel claro (o mínimo é 4,5) */
+:root:not(.dark) .ponte .text-emerald-600, :root:not(.dark) .ponte .text-emerald-500 { color: #047857; }
+:root:not(.dark) .ponte .text-amber-600 { color: #92400e; }
+:root:not(.dark) .ponte .text-orange-600 { color: #9a3412; }
 
 /* Faixas coloridas de aviso ficavam claras demais no escuro e "furavam" a tela */
 .dark .bg-amber-50 { background-color: #2a2011; }
@@ -699,7 +715,7 @@ body {
 
 /* Passos do formulário da OS (na OS que já existe, são abas) */
 .passos-os { display: flex; border-bottom: 1px solid rgb(var(--linha)); }
-.passos-os > button { flex: 1; min-width: 0; min-height: 46px; padding: 0 4px; border-bottom: 3px solid transparent; color: rgb(var(--tinta-suave)); font-size: 0.9375rem; font-weight: 600; }
+.passos-os > button { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 0 4px; border-bottom: 3px solid transparent; color: rgb(var(--tinta-suave)); font-size: 0.9375rem; font-weight: 600; }
 .passos-os > button[aria-current] { border-bottom-color: rgb(var(--sinal)); color: rgb(var(--tinta)); }
 .falta-os { padding: 10px 12px; border-left: 5px solid rgb(var(--sinal)); background: rgb(var(--concreto)); color: rgb(var(--tinta)); font-weight: 600; }
 

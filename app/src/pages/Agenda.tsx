@@ -250,7 +250,7 @@ export const Agenda: React.FC = () => {
                     selecionado
                       ? "bg-brand-600 text-white"
                       : doOutroMes
-                        ? "text-slate-300 hover:bg-slate-50"
+                        ? "text-slate-400 hover:bg-slate-50"
                         : "text-slate-700 hover:bg-slate-100"
                   }`}
                 >

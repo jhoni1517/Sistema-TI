@@ -68,7 +68,7 @@ export const QuantoSobrou: React.FC = () => {
   const linha = (rotulo: string, valor: number, menos = true) => (
     <div className="flex justify-between gap-3 text-sm">
       <span className="text-tinta-suave">{rotulo}</span>
-      <span className="valor">{menos && valor > 0 ? "− " : ""}{brl(valor)}</span>
+      <span className="valor shrink-0 whitespace-nowrap">{menos && valor > 0 ? "− " : ""}{brl(valor)}</span>
     </div>
   );
 
@@ -84,9 +84,9 @@ export const QuantoSobrou: React.FC = () => {
       </div>
       <p className={`valor mt-2 text-3xl font-bold ${atual.sobra < 0 ? "text-red-700" : "text-tinta"}`}>{brl(atual.sobra)}</p>
       {(antes.faturamento > 0 || antes.despesas > 0) && (
-        <p className={`mt-1 flex items-center gap-1 text-sm ${cmp.diferenca >= 0 ? "text-status-pronta" : "text-red-700"}`}>
-          {cmp.diferenca >= 0 ? <TrendingUp size={15} /> : <TrendingDown size={15} />}
-          <span className="valor">{brl(Math.abs(cmp.diferenca))}</span> {cmp.diferenca >= 0 ? "a mais" : "a menos"} que o mês passado
+        <p className={`mt-1 text-sm ${cmp.diferenca >= 0 ? "text-status-pronta" : "text-red-700"}`}>
+          {cmp.diferenca >= 0 ? <TrendingUp size={15} className="mr-1 inline" /> : <TrendingDown size={15} className="mr-1 inline" />}
+          <span className="valor">{brl(Math.abs(cmp.diferenca))}</span> {cmp.diferenca >= 0 ? "a mais" : "a menos"} que o mês passado{" "}
           {cmp.pct !== null && <span className="valor">({cmp.pct > 0 ? "+" : ""}{cmp.pct}%)</span>}
         </p>
       )}
