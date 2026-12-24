@@ -12,6 +12,11 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Venda escrita numa frase
+Na tela de vender, escreva "2 cabo 1 capa", confira a linha e lance tudo de uma vez. Se o nome servir para dois produtos, o sistema pergunta.
+Rota: /pdv
+Módulo: pdv
+
 ## 2026-12-24 · Visual novo e menu de 5 lugares
 Balcão, Bancada, Estoque, Dinheiro e Loja: tudo a dois toques. Preferia o antigo? Volte em Configurações, em Aparência.
 Rota: /config
