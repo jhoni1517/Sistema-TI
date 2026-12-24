@@ -158,7 +158,7 @@ export const Inventario: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
         <button
           onClick={() => setSoDivergentes((v) => !v)}
-          className={`rounded px-3 py-1.5 text-xs font-semibold ${
+          className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
             soDivergentes ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"
           }`}
         >

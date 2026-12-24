@@ -23,7 +23,7 @@ const lerVisto = (): string | null => {
  * O sininho das novidades. Aparece duas vezes (menu do computador e topo
  * do celular); marcar como visto num avisa o outro pelo evento.
  */
-export const Sino: React.FC = () => {
+export const Sino: React.FC<{ variante: "menu" | "topo" }> = ({ variante }) => {
   const { ramo } = useApp();
   const navigate = useNavigate();
   const [aberto, setAberto] = useState(false);
@@ -65,11 +65,15 @@ export const Sino: React.FC = () => {
         onClick={abrir}
         aria-label={novas.length ? `${novas.length} novidade(s)` : "Novidades"}
         title="Novidades"
-        className="alvo-toque relative rounded hover:bg-menu-2"
+        className={
+          variante === "menu"
+            ? "relative flex shrink-0 items-center justify-center rounded-lg bg-menu-2 px-3 text-menu-suave hover:bg-menu-3 hover:text-menu-texto"
+            : "alvo-toque relative rounded-lg text-slate-600 hover:bg-slate-100"
+        }
       >
-        <Bell size={20} />
+        <Bell size={variante === "menu" ? 18 : 20} />
         {novas.length > 0 && (
-          <span className="valor absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full bg-etiqueta px-1 text-[11px] font-bold text-etiqueta-tinta ring-2 ring-menu">
+          <span className="valor absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-sinal px-1 text-[11px] font-bold text-white">
             {novas.length}
           </span>
         )}
@@ -88,7 +92,7 @@ export const Sino: React.FC = () => {
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     {marcadas.has(n.data + n.titulo) && (
-                      <span className="rounded bg-sinal px-1.5 py-0.5 text-[10px] font-bold uppercase text-sinal-tinta">Novo</span>
+                      <span className="rounded bg-sinal px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">Novo</span>
                     )}
                     <span className="font-bold text-tinta">{n.titulo}</span>
                   </span>

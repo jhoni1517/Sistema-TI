@@ -68,7 +68,7 @@ export const Relacionamento: React.FC<{ onClose: () => void }> = ({ onClose }) =
           <button
             key={a.k}
             onClick={() => setAba(a.k)}
-            className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold ${
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
               aba === a.k ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"
             }`}
           >

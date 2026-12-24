@@ -21,6 +21,8 @@ export interface FraseDeVenda {
   itens: ItemDaFrase[];
   /** O pedaço que serve para mais de um produto, para a tela pedir mais detalhe */
   duvida: string;
+  /** O pedaço que a loja não tem cadastrado, quando o resto foi achado */
+  falta?: string;
 }
 
 const NADA: FraseDeVenda = { itens: [], duvida: "" };
@@ -91,5 +93,17 @@ export function lerFrase(texto: string, produtos: Produto[]): FraseDeVenda {
 
   if (leituras.length === 1 && !duvida) return { itens: leituras[0], duvida: "" };
   if (leituras.length || duvida) return { itens: [], duvida: duvida || ps.slice(1).join(" ") };
-  return NADA;
+
+  /*
+   * "2 cabo 1 capa" numa loja que cadastrou "Capinha": dizer que a frase
+   * inteira não existe faz a pessoa procurar o cabo, que está lá.
+   */
+  const pedacos: string[][] = [];
+  for (const w of ps) {
+    if (quantidadeDe(w)) pedacos.push([]);
+    else pedacos[pedacos.length - 1].push(w);
+  }
+  const comNome = pedacos.filter((x) => x.length);
+  const sumido = comNome.find((x) => !candidatos(x).length);
+  return sumido && comNome.some((x) => candidatos(x).length) ? { ...NADA, falta: sumido.join(" ") } : NADA;
 }

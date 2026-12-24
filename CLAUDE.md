@@ -71,17 +71,14 @@ pagante que abriu a porta errada.
 
 ## Design
 
-**Toda tela nova segue `docs/DESIGN.md`**: branco, verde de balcão e amarelo
-de etiqueta, linha no lugar de cartão, canto reto, cores de status da OS como
-carimbo, Sofia Sans no texto, `.valor` em todo dinheiro, e voz de balcão nos
-textos. Amarelo é só "o dinheiro entra agora" e "você está aqui"; vermelho é
-só erro, falta e apagar.
-
-O menu são cinco lugares em `lib/menu.ts`. Tela nova entra num deles, e o
-`menu.test.ts` reprova rota que ficou de fora.
+**Toda tela nova segue `docs/DESIGN.md`**: conceito "bancada de técnico /
+balcão de loja", base de papel quente, uma cor de marca (laranja-sinal),
+cores de status da OS como carimbo, Bricolage Grotesque no texto e IBM Plex
+Mono só em código e valor (sempre `tabular-nums`, classe `.valor`), e voz
+de balcão nos textos.
 
 Use só os tokens (`papel`, `cartao`, `tinta`, `sinal`, `status-*`...).
-As telas antigas chegam aos tokens pela **ponte** do `index.css`: dentro de
+As telas antigas chegam ao papel pela **ponte** do `index.css`: dentro de
 `.ponte` (a moldura do Layout), `bg-white`, `slate-*` e `.card`/`.btn`/
 `.input` apontam para os tokens, no claro e no escuro. Tela nova não usa
 `slate`: usa o token direto. Degradê colorido é proibido (DESIGN.md).

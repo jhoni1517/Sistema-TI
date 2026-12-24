@@ -137,7 +137,7 @@ export const Dashboard: React.FC = () => {
           onClick={() => navigate("/clientes?chamar=1")}
           className="card mb-6 flex w-full items-center gap-3 text-left hover:ring-sinal"
         >
-          <span className="valor flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sinal text-lg font-bold text-sinal-tinta">
+          <span className="valor flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sinal text-lg font-bold text-white">
             {paraChamar}
           </span>
           <span className="flex-1">

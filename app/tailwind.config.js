@@ -31,10 +31,7 @@ export default {
           DEFAULT: "rgb(var(--sinal) / <alpha-value>)",
           tinta: "rgb(var(--sinal-tinta) / <alpha-value>)",
         },
-        etiqueta: {
-          DEFAULT: "rgb(var(--etiqueta) / <alpha-value>)",
-          tinta: "rgb(var(--etiqueta-tinta, 23 32 30) / <alpha-value>)",
-        },
+        etiqueta: "rgb(var(--etiqueta) / <alpha-value>)",
         // Menu lateral: acompanha o fundo escolhido em Configurações
         menu: {
           DEFAULT: "rgb(var(--menu) / <alpha-value>)",
@@ -42,8 +39,6 @@ export default {
           3: "rgb(var(--menu-3) / <alpha-value>)",
           texto: "rgb(var(--menu-texto) / <alpha-value>)",
           suave: "rgb(var(--menu-suave) / <alpha-value>)",
-          ativo: "rgb(var(--menu-ativo) / <alpha-value>)",
-          "ativo-tinta": "rgb(var(--menu-ativo-tinta) / <alpha-value>)",
         },
         status: {
           aberta: "rgb(var(--status-aberta) / <alpha-value>)",
@@ -57,19 +52,11 @@ export default {
           cancelada: "rgb(var(--status-cancelada) / <alpha-value>)",
         },
       },
-      // O canto é do fundo escolhido: 2px na Loja, o arredondado de sempre
-      // nos outros. `rounded-full` fica de fora (foto, bolinha de status).
-      borderRadius: {
-        DEFAULT: "min(0.25rem, var(--raio))",
-        md: "min(0.375rem, var(--raio))",
-        lg: "min(0.5rem, var(--raio))",
-        xl: "min(0.75rem, var(--raio))",
-        "2xl": "min(1rem, var(--raio))",
-      },
       fontFamily: {
-        sans: ["var(--fonte)", "system-ui", "sans-serif"],
-        // docs/DESIGN.md: a letra também acompanha o fundo escolhido
-        grotesca: ["var(--fonte)", "system-ui", "sans-serif"],
+        sans: ["Inter", "system-ui", "sans-serif"],
+        // docs/DESIGN.md. Nomes próprios em vez de trocar `sans`/`mono`:
+        // trocar o padrão mudaria todas as telas antigas de uma vez.
+        grotesca: ["Bricolage Grotesque", "system-ui", "sans-serif"],
         codigo: ["IBM Plex Mono", "ui-monospace", "monospace"],
       },
     },

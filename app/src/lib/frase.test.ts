@@ -58,7 +58,9 @@ describe("lerFrase", () => {
   });
 
   it("um pedaço que não existe derruba a frase inteira, sem vender o resto calado", () => {
-    expect(lerFrase("2 cabo 1 geladeira", loja)).toEqual({ itens: [], duvida: "" });
+    expect(lerFrase("2 cabo 1 geladeira", loja)).toEqual({ itens: [], duvida: "", falta: "geladeira" });
+    // Nada achado: não há "resto" para separar, e o aviso comum já serve.
+    expect(lerFrase("2 fogao 1 geladeira", loja).falta).toBeUndefined();
   });
 
   it("código de barras e busca comum passam direto", () => {

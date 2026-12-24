@@ -1,66 +1,79 @@
-# Identidade visual — Loja
+# Identidade visual — Balcão
 
 Toda tela nova segue este documento. Tela antiga passa a seguir quando for
-mexida (ordem em `docs/ESCOPO.md`).
+mexida (ordem em `docs/ROADMAP.md`).
 
-## Conceito: placa de loja e etiqueta de preço
+## Conceito: bancada de técnico, balcão de loja brasileira
 
-Branco de parede, verde de balcão, amarelo de etiqueta. O sistema fica aberto
-o dia inteiro ao lado da maquininha: tem que ser lido de longe e em pé.
+O sistema mora do lado da caneta, da bobina térmica e do carimbo. As
+referências são objetos que o cliente já conhece e em que confia:
 
-- **Linha no lugar de caixa.** Bloco começa com um traço forte em cima; item de
-  lista termina com um traço fino. Nada flutua, nada fica dentro de cartão.
-- **Amarelo é "o dinheiro entra agora"** e "você está aqui": fechar venda,
-  receber, entregar, e o lugar aberto no menu. Nada mais é amarelo.
-- **Verde é a loja**: o topo, e o botão de criar coisa nova.
-- **Vermelho é só erro, falta e apagar.** Saída e fechar caixa são rotina.
-- **Carimbo "PRONTO"** — status é fundo cheio com a palavra, não crachá pastel.
+- **Papel de OS** — a via amarelada, o número no canto, o campo de assinatura.
+  Base quente, linha fina separando campos, nada flutuando.
+- **Etiqueta térmica** — letra monoespaçada, código, valor. É onde aparece
+  IMEI, número de OS e preço.
+- **Carimbo "PRONTO"** — a única coisa que grita. Cor cheia, maiúscula,
+  levemente torto. Status é carimbo, não crachá pastel.
 
 A pergunta para qualquer decisão visual: *isso existiria num balcão de verdade?*
-
-## O menu
-
-Cinco lugares: Balcão, Bancada, Estoque, Dinheiro e Loja (`lib/menu.ts`). No
-computador ficam no topo; no celular, embaixo, onde o dedão alcança. As telas
-de cada lugar aparecem na faixa logo abaixo do topo. Tela nova entra num dos
-cinco: sexto lugar não existe. O `menu.test.ts` reprova rota fora do menu.
-
-## Os outros visuais
-
-Em Configurações > Aparência a loja escolhe o visual. A **Loja** é o padrão e
-tem cor própria. O **Balcão** (papel quente, o padrão até 24/12/2026) e os
-outros quatro continuam lá, com a cor de destaque escolhida pela loja. Cor,
-letra (`--fonte*`) e canto (`--raio`) são todos do visual: quem volta ao
-Balcão volta inteiro. Por isso nenhuma tela escreve cor, fonte ou raio fixo.
+Gradiente roxo não existe em balcão. Papel, fita crepe e carimbo existem.
 
 ## Proibido
 
 | Não faça | Por quê |
 |---|---|
-| Degradê de qualquer cor | É a cara de "template de SaaS"; nada na loja tem degradê |
+| Gradiente roxo/azul | É a cara de "template de SaaS"; nada na loja tem essa cor |
 | Indigo (ou violeta) como cor principal | Mesmo motivo. Indigo só sobra em código legado |
 | Glassmorphism (`backdrop-blur` + fundo translúcido) | Some no sol do balcão e no celular barato |
 | Emoji como ícone | Chega como `?` em aparelho velho. Ícone é `lucide-react` |
-| Cartão com borda em volta de cada item | Dez caixas iguais não dizem o que importa. Use linha |
-| Ícone colorido em quadradinho ao lado de cada número | Enfeite. O número é o que a pessoa veio ver |
+| `rounded-2xl` + `shadow-lg` em todo card | Card flutuando não é papel. Papel encosta na mesa |
 | Copy genérica ("Eleve seu negócio", "Solução completa") | Ninguém fala assim no balcão |
 
 ## Cores
 
-Base neutra, verde de marca, amarelo de etiqueta e cores de status. Não existe
-outra camada — cor nova é pergunta, não decisão de quem está escrevendo a tela.
+A paleta tem três camadas: **base neutra quente**, **uma cor de marca** e
+**cores de status**. Não existe quarta camada — cor nova é pergunta, não
+decisão de quem está escrevendo a tela.
+
+### Base neutra quente
 
 | Token | Claro | Escuro | Uso |
 |---|---|---|---|
-| `papel`, `cartao` | `#FFFFFF` | `#0F1715` | Fundo e superfície (são o mesmo na Loja) |
-| `concreto` | `#EAF1EF` | `#192521` | Miolo recuado, passar o mouse |
-| `linha` | `#C3CFCB` | `#34443F` | Divisória (1px) |
-| `tinta` | `#14201D` | `#EDF3F1` | Texto principal e o traço forte |
-| `tinta-suave` | `#50605C` | `#A5B5B0` | Texto secundário, borda de campo |
-| `sinal` | `#0B5A52` | `#7FC8BB` | Marca, link, foco |
-| `sinal-tinta` | branco | `#0F1715` | Texto sobre `sinal` (nunca `text-white`) |
-| `etiqueta` | `#F5C800` | igual | Só fundo, nunca texto |
-| `etiqueta-tinta` | `#17201E` | igual | Texto sobre `etiqueta` |
+| `papel` | `#F4EFE4` | `#171411` | Fundo da página |
+| `cartao` | `#FFFDF8` | `#211D18` | Superfície (card, modal, via da OS) |
+| `concreto` | `#E6E0D3` | `#2C2721` | Superfície secundária, faixa, cabeçalho de tabela |
+| `linha` | `#D6CFBF` | `#3A342C` | Borda e divisória (1px, sempre) |
+| `tinta` | `#1C1914` | `#EDE6D8` | Texto principal — 15,3:1 no papel |
+| `tinta-suave` | `#5E574B` | `#A69C8A` | Texto secundário — 6,2:1 no papel, 6,8:1 no escuro |
+
+### Cor de marca — duas opções
+
+| | Opção A: **laranja-sinal** (adotada) | Opção B: amarelo-etiqueta |
+|---|---|---|
+| Hex (claro) | `#BF3F0B` | `#FFC21A` |
+| Hex (escuro) | `#F08A4B` | `#FFC21A` |
+| Texto por cima | branco — **5,34:1** (AA) | tinta `#1C1914` — **10,83:1** (AAA) |
+| Como texto no papel | **4,66:1** (AA) | 1,41:1 — **reprovado** |
+| Como texto no escuro | `#F08A4B` — 7,38:1 | 11,34:1 |
+| Lembra | cone de obra, placa de atenção, fita de "frágil" | etiqueta de preço, post-it, fita de lacre |
+
+**Adotada: A.** O amarelo só funciona como fundo — não serve para link, nem
+para número em destaque sobre o papel, e obrigaria uma segunda cor para
+esses casos. O laranja serve para os dois papéis com uma cor só.
+
+O amarelo-etiqueta continua útil como **realce pontual** (marca-texto em
+valor, fita de "novo") com texto em `tinta` por cima — nunca como texto.
+
+Tokens: `sinal` (a cor) e `sinal-tinta` (o texto por cima dela).
+
+Onde vai a cor de marca: botão principal, link, foco, o número que a pessoa
+veio ver. **Um elemento de marca por área da tela.** Se tudo é laranja, nada
+é.
+
+> A escolha de cor de destaque em Configurações (`lib/themes.ts`) continua
+> existindo para as telas antigas. Quando elas migrarem, o seletor sai ou
+> fica restrito às cores que passam neste documento — o preset "Violeta"
+> contraria a regra acima.
 
 ### Status da OS — a paleta nasce daqui
 
@@ -89,17 +102,24 @@ texto.
 
 ## Tipografia
 
-| Papel | Fonte | Onde |
-|---|---|---|
-| Texto | **Sofia Sans** | Tudo que não é título, valor ou código |
-| Título e valor | **Sofia Sans Semi Condensed** | `h1` a `h3` e `.valor` |
-| Código | **IBM Plex Mono** (`font-codigo`) | IMEI, código de barras, chave Pix |
+| Papel | Fonte | Token Tailwind | Onde |
+|---|---|---|---|
+| Texto e títulos | **Bricolage Grotesque** (Google Fonts, OFL) | `font-grotesca` | Tudo que não é código |
+| Códigos e valores | **IBM Plex Mono** (Google Fonts, OFL) | `font-codigo` | IMEI, nº de OS, valores em R$, código de barras, chave Pix |
 
-A condensada deixa "R$ 12.345,67" grande sem estourar no celular. O Plex Mono
-fica só em código porque o zero cortado não se confunde com O num IMEI.
+Por que Bricolage: grotesca com tinta presa nos cantos, cara de impresso de
+gráfica de bairro, e legível em corpo pequeno (tem eixo óptico). Inter é a
+fonte de todo painel de SaaS — exatamente o que este sistema não é.
 
-**Valor sempre com `.valor`**, que já traz algarismo de largura fixa: sem isso
-R$ 111,11 fica mais estreito que R$ 888,88 e a coluna dança.
+Por que Plex Mono: é a letra da etiqueta térmica, e zero cortado não se
+confunde com O num IMEI.
+
+**A monoespaçada é SÓ para código e valor.** Parágrafo em mono vira tela de
+terminal.
+
+**Valor sempre com `tabular-nums`.** Coluna de preço com algarismo
+proporcional dança: R$ 111,11 fica mais estreito que R$ 888,88 e a vírgula
+não alinha. A classe `.valor` já aplica mono + tabular.
 
 Escala (celular primeiro):
 
@@ -109,13 +129,14 @@ Escala (celular primeiro):
 | Título de tela | 1.25rem | 700 |
 | Texto | 0.9375rem (15px) | 400 |
 | Rótulo de campo | 0.75rem, maiúsculas, `tracking-wider` | 600 |
-| Valor em destaque | 1.75rem, `.valor` | 700 |
+| Valor em destaque | 1.75rem, `font-codigo` | 600 |
 
 ## Forma
 
-- **Raio**: 2px em tudo, pelas classes de sempre (`rounded`, `rounded-md`...),
-  que leem `--raio`. `rounded-full` só em foto e bolinha.
-- **Sombra**: só em camada que de fato flutua (modal, menu aberto).
+- **Raio**: `rounded-md` (6px) em card e botão; `rounded` (4px) em etiqueta
+  e carimbo. Papel não tem canto de pílula.
+- **Sombra**: nenhuma no card comum — borda `linha` de 1px. Sombra só em
+  camada que de fato flutua (modal, menu aberto).
 - **Linha tracejada** (`border-dashed`) separa "via do cliente" de "via da
   loja", e o total do resto. É o picote do papel.
 - **Carimbo**: `.carimbo` — fundo cheio na cor do status, texto branco,
@@ -172,8 +193,8 @@ certo.
   `R G B` para o Tailwind aplicar opacidade (`bg-sinal/10`).
 - Nomes no `app/tailwind.config.js` em `theme.extend`: `papel`, `cartao`,
   `concreto`, `linha`, `tinta`, `tinta-suave`, `sinal`, `sinal-tinta`,
-  `etiqueta`, `etiqueta-tinta`, `menu-*`, `status-*`, `font-codigo`.
-- Classes prontas: `.valor` (condensada + tabular) e `.carimbo`.
+  `status-*`, `font-grotesca`, `font-codigo`.
+- Classes prontas: `.valor` (mono + tabular) e `.carimbo`.
 
 Use só os tokens. `bg-slate-100`, `text-indigo-600` e hex solto em tela nova
 é descuido.
@@ -182,6 +203,7 @@ Use só os tokens. `bg-slate-100`, `text-indigo-600` e hex solto em tela nova
 `slate`. Dentro de `.ponte` (a moldura do sistema, em `Layout.tsx`), o
 `index.css` faz esses neutros apontarem para os tokens — branco vira
 `cartao`, `slate-50` vira `papel`, letra cinza vira `tinta`/`tinta-suave` —
-e `.card`, `.btn-*`, `.input` e `.label` já seguem o visual. A janela (`Modal`)
-abre fora da moldura e leva a sua própria `.ponte`. A tela de entrada é verde
-de propósito e fica fora da ponte.
+e `.card`, `.btn-*`, `.input` e `.label` já nascem no papel. Assim as vinte
+telas mudaram juntas sem reescrever nenhuma. A tela de entrada é escura de
+propósito e fica fora da ponte. A cor de destaque escolhida pela loja
+(Configurações) continua mandando no botão principal e no menu.

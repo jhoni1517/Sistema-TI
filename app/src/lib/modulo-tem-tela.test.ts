@@ -48,7 +48,7 @@ const AINDA_NAO_FEITOS: Record<string, string> = {};
 /** Os módulos que o menu declara, lidos do arquivo do disco */
 function modulosComMenu(): Set<string> {
   const fonte = readFileSync(
-    resolve(__dirname, "../lib/menu.ts"),
+    resolve(__dirname, "../components/Layout.tsx"),
     "utf8"
   );
   return new Set(
@@ -71,7 +71,7 @@ describe("módulo prometido é módulo entregue", () => {
     expect(
       faltando,
       `Módulo declarado sem tela: ${faltando.join(", ")}.\n` +
-        "Ou a tela precisa ser feita e ligada no menu de lib/menu.ts, ou o " +
+        "Ou a tela precisa ser feita e ligada no menu de Layout.tsx, ou o " +
         "módulo sai de RAMO_META — e a descrição do ramo sai junto, porque " +
         "é ela que a loja lê antes de assinar."
     ).toEqual([]);

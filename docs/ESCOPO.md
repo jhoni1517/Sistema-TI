@@ -26,8 +26,8 @@ essa baixa.
 
 ## 2. Visual novo e caixa novo
 
-- [x] Cor, letra, botões e linhas (atualizar `DESIGN.md` junto)
-- [x] Menu de 5 itens: Balcão, Bancada, Estoque, Dinheiro, Loja
+- [ ] Cor, letra, botões e linhas (atualizar `DESIGN.md` junto)
+- [ ] Menu de 5 itens: Balcão, Bancada, Estoque, Dinheiro, Loja
 - [ ] Caixa: favoritos em botão grande, receber e fechar mais simples
 - [ ] Resumo do dia ao fechar
 

@@ -13,7 +13,7 @@ const css = readFileSync(new URL("../index.css", import.meta.url), "utf8");
 const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
 
 describe("fundos", () => {
-  for (const f of FUNDOS.filter((x) => x.k !== "loja")) {
+  for (const f of FUNDOS.filter((x) => x.k !== "balcao")) {
     it(`${f.k} tem claro, escuro e menu`, () => {
       expect(css).toContain(`:root[data-fundo="${f.k}"] {\n  --papel`);
       expect(css).toContain(`:root.dark[data-fundo="${f.k}"] {\n  --papel`);
@@ -22,9 +22,9 @@ describe("fundos", () => {
     });
   }
 
-  it("fundo desconhecido vale a Loja", () => {
-    expect(fundoValido("xyz")).toBe("loja");
-    expect(fundoValido(undefined)).toBe("loja");
+  it("fundo desconhecido vale o Balcão", () => {
+    expect(fundoValido("xyz")).toBe("balcao");
+    expect(fundoValido(undefined)).toBe("balcao");
     expect(fundoValido("lavanda")).toBe("lavanda");
   });
 

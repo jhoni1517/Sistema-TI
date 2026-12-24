@@ -79,7 +79,7 @@ export const DepoimentosPublico: React.FC = () => {
         )}
         {corpo}
         {d?.whatsapp && d.whatsapp.length >= 10 && (
-          <a className="btn mt-4 w-full rounded-md bg-sinal text-sinal-tinta" href={whatsappLink(d.whatsapp, "Olá! Vi os depoimentos de vocês e quero um orçamento.")} target="_blank" rel="noreferrer">
+          <a className="btn mt-4 w-full rounded-md bg-sinal text-white" href={whatsappLink(d.whatsapp, "Olá! Vi os depoimentos de vocês e quero um orçamento.")} target="_blank" rel="noreferrer">
             <MessageCircle size={18} /> Falar com a loja
           </a>
         )}

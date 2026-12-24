@@ -258,7 +258,7 @@ export const PDV: React.FC = () => {
    * achou nada: um produto que se chama "3 em 1" continua sendo o produto.
    */
   const frase = useMemo(
-    () => (sugestoes.length ? { itens: [], duvida: "" } : lerFrase(termo, produtos)),
+    () => (sugestoes.length ? { itens: [], duvida: "", falta: "" } : lerFrase(termo, produtos)),
     [sugestoes, termo, produtos]
   );
   /** A primeira forma que ainda não está na venda dividida */
@@ -341,6 +341,7 @@ export const PDV: React.FC = () => {
     if (bruto === undefined && frase.itens.length) return lancarFrase();
     // "Nada encontrado, cadastre" seria mentira: o produto existe, são dois.
     if (frase.duvida) return aviso.alerta(`"${frase.duvida}" serve para mais de um produto. Escreva o modelo também.`);
+    if (frase.falta) return aviso.alerta(`Não achei "${frase.falta}". O resto da frase existe: confira esse nome no Estoque.`);
     aviso.alerta(`Nada encontrado para "${t}". Cadastre em Estoque ou use item avulso.`);
   };
 
@@ -790,7 +791,7 @@ export const PDV: React.FC = () => {
           {espera.map((e) => (
             <span key={e.id} className="flex items-center gap-1">
               <button
-                className="rounded bg-white px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-200"
+                className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-200"
                 onClick={() => retomarVenda(e.id)}
               >
                 {e.itens.length} item(ns) · {brl(totalVenda({ itens: e.itens, desconto: e.desconto }))}
@@ -861,6 +862,11 @@ export const PDV: React.FC = () => {
                       <Plus size={16} /> Lançar tudo
                     </button>
                   </div>
+                )}
+                {frase.falta && (
+                  <p className="px-3 py-2 text-sm text-tinta">
+                    Não achei &quot;{frase.falta}&quot;. O resto da frase existe: confira esse nome no Estoque.
+                  </p>
                 )}
                 {frase.duvida && (
                   <p className="px-3 py-2 text-sm text-tinta">
@@ -1034,7 +1040,7 @@ export const PDV: React.FC = () => {
         </div>
 
         {/* ---------- Fechamento ---------- */}
-        <div className="card lg:sticky lg:top-32 lg:self-start">
+        <div className="card lg:sticky lg:top-4 lg:self-start">
           <div className="mb-3 flex items-baseline justify-between">
             <span className="text-sm text-slate-500">
               {itens.length} item(ns)

@@ -947,7 +947,7 @@ export const Config: React.FC = () => {
           ))}
         </div>
 
-        <label className="label">Visual</label>
+        <label className="label">Fundo</label>
         <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {FUNDOS.map((f) => {
             const ativo = fundoValido(config.fundo) === f.k;
@@ -973,9 +973,6 @@ export const Config: React.FC = () => {
           })}
         </div>
 
-        {/* A Loja tem cor própria: escolher aqui não mudaria nada na tela */}
-        {fundoValido(config.fundo) !== "loja" && (
-          <>
         <label className="label">Cor de destaque</label>
         <div className="flex flex-wrap gap-3">
           {ACCENT_KEYS.map((key) => {
@@ -996,8 +993,6 @@ export const Config: React.FC = () => {
             );
           })}
         </div>
-          </>
-        )}
         <p className="mt-3 flex items-center gap-1 text-xs text-slate-400"><Percent size={12} /> As mudanças de tema aparecem na hora e valem para este dispositivo.</p>
       </div>
 
@@ -1056,7 +1051,7 @@ export const Config: React.FC = () => {
         </div>
       </div>
 
-      <div className="sticky bottom-24 flex lg:bottom-4 items-center gap-3">
+      <div className="sticky bottom-4 flex items-center gap-3">
         <button className="btn-primary shadow-lg" onClick={salvar}><Save size={16} /> Salvar configurações</button>
         {salvo && <span className="text-sm font-semibold text-emerald-600">✓ Salvo!</span>}
       </div>

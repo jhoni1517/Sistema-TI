@@ -127,7 +127,7 @@ export const Contas: React.FC = () => {
   const [permissao, setPermissao] = useState<PermissaoAviso>("pendente");
   const [mesGasto, setMesGasto] = useState(soData(hojeISO()).slice(0, 7));
 
-  const acc = accentHex(config.corDestaque, config.fundo);
+  const acc = accentHex(config.corDestaque);
   const dark = isDark(config.tema || "claro");
   const gridColor = dark ? "#26314a" : "#e2e8f0";
   const tickColor = dark ? "#94a3b8" : "#475569";

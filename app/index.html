@@ -15,13 +15,13 @@
       iPhone: o botão Salvar ficava pela metade, encostado na borda de baixo.
     -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b5a52" />
+    <meta name="theme-color" content="#ea580c" />
     <meta name="description" content="Sistema de Caixa e Ordens de Serviço para assistência técnica de informática e celulares" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700;800&family=Sofia+Sans+Semi+Condensed:wght@600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap"
       rel="stylesheet"
     />
     <title>Sistema TI · Caixa e Ordens de Serviço</title>
@@ -67,8 +67,11 @@
         /* O MESMO fundo do background_color do manifest. Diferentes, a
            abertura do Android piscava de marrom para azul no primeiro
            segundo — e é esse segundo que dá a impressão de app mal-acabado. */
-        background: #0b5a52;
-        font-family: "Sofia Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        background:
+          radial-gradient(58% 34% at 50% 44%, rgba(249, 115, 22, .26), transparent 72%),
+          radial-gradient(70% 45% at 50% 105%, rgba(251, 191, 36, .12), transparent 70%),
+          #0f172a;
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
         transition: opacity .35s ease;
       }
       #abertura.saindo { opacity: 0; pointer-events: none; }
@@ -76,10 +79,11 @@
       .ab-marca {
         position: relative;
         width: 76px; height: 76px; margin: 0 auto 18px;
-        border-radius: 3px;
+        border-radius: 20px;
         display: flex; align-items: center; justify-content: center;
-        background: #f5c800;
+        background: linear-gradient(135deg, #fcd34d, #f59e0b 45%, #e2530a);
         color: #1c1917;
+        box-shadow: 0 14px 34px rgba(234, 88, 12, .32);
         overflow: hidden;
         /* O ícone respira enquanto carrega. Sem isso a abertura é uma foto
            parada, e foto parada por dois segundos parece travamento. */
@@ -89,8 +93,8 @@
       .ab-marca::after {
         content: "";
         position: absolute; inset: 0;
-        border-radius: 3px;
-        border: 2px solid rgba(245, 200, 0, .55);
+        border-radius: 20px;
+        border: 2px solid rgba(251, 191, 36, .55);
         animation: ab-anel 2.4s ease-out infinite;
       }
       @keyframes ab-respira {
@@ -102,7 +106,7 @@
         70%  { transform: scale(1.55); opacity: 0; }
         100% { transform: scale(1.55); opacity: 0; }
       }
-      /* Logo da loja: preenche a caixa toda, sem o fundo amarelo aparecendo */
+      /* Logo da loja: preenche a caixa toda, sem o fundo laranja aparecendo */
       .ab-marca.tem-logo { background: #fff; padding: 0; }
       .ab-marca img { width: 100%; height: 100%; object-fit: contain; }
       .ab-nome {
@@ -110,15 +114,15 @@
         letter-spacing: -.02em; line-height: 1.25;
       }
       .ab-frase {
-        margin: 8px 0 0; color: #d0e4e0; font-size: 13.5px; line-height: 1.45;
+        margin: 8px 0 0; color: #94a3b8; font-size: 13.5px; line-height: 1.45;
       }
       .ab-barra {
         margin: 22px auto 0; width: 132px; height: 3px;
-        border-radius: 99px; background: rgba(255,255,255,.22); overflow: hidden;
+        border-radius: 99px; background: rgba(148,163,184,.22); overflow: hidden;
       }
       .ab-barra span {
         display: block; width: 40%; height: 100%; border-radius: 99px;
-        background: #f5c800;
+        background: linear-gradient(90deg, #fbbf24, #ea580c);
         animation: ab-anda 1.15s ease-in-out infinite;
       }
       @keyframes ab-anda {
@@ -139,7 +143,7 @@
           var c = JSON.parse(localStorage.getItem("sistema-ti:config") || "{}");
           // O fundo escolhido entra antes da primeira pintura: sem isto, quem
           // escolheu outro fundo via o papel piscar a cada abertura.
-          if (/^(balcao|classico|grafite|oficina|lavanda)$/.test(c.fundo || "")) {
+          if (/^(classico|grafite|oficina|lavanda)$/.test(c.fundo || "")) {
             document.documentElement.setAttribute("data-fundo", c.fundo);
           }
           if (c.nomeLoja) document.getElementById("ab-nome").textContent = c.nomeLoja;

@@ -39,7 +39,7 @@ export const Modal: React.FC<{
    * saber disto.
    */
   return createPortal(
-    <div className="ponte fixed inset-0 z-50 flex items-start justify-center bg-stone-950/60 p-3 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-stone-950/60 p-3 sm:p-4">
       <div
         className={`flex max-h-[calc(100dvh-1.5rem)] w-full ${maxWidth} flex-col rounded-md border border-linha bg-cartao shadow-2xl sm:max-h-[calc(100dvh-2rem)]`}
         onClick={(e) => e.stopPropagation()}

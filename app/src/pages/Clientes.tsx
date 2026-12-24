@@ -355,7 +355,7 @@ export const Clientes: React.FC = () => {
                     href={whatsappLink(c.telefone, `Olá ${c.nome}, tudo bem?`)}
                     target="_blank"
                     rel="noreferrer"
-                    className="btn-secondary flex-1 !py-1.5 text-xs"
+                    className="btn-success flex-1 !py-1.5 text-xs"
                   >
                     <MessageCircle size={14} /> WhatsApp
                   </a>
