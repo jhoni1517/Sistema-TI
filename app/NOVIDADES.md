@@ -12,6 +12,11 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Ordem de serviço em três passos
+Cliente, aparelho e defeito, um de cada vez. A lista mostra a mais urgente em cima, com um botão que diz o que fazer agora.
+Rota: /ordens
+Módulo: os
+
 ## 2026-12-24 · Estoque separado pelo que fazer
 Acabou, acabando e parado em listas próprias. Toque na quantidade ou no preço para corrigir ali mesmo, e veja por onde cada peça passou.
 Rota: /estoque

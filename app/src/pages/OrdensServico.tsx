@@ -155,6 +155,18 @@ import {
   garantiasVencendo,
 } from "../lib/garantia";
 import { alertaDeAbandono, mensagemDeAbandono, prazoDoConserto } from "../lib/prazos";
+import {
+  FILTRO_OS_META,
+  PASSOS_DA_OS,
+  cabeNoFiltro,
+  faltaNoPasso,
+  mudarSituacao,
+  porUrgencia,
+  proximoPasso,
+  urgenciaDaOS,
+  type FiltroOS,
+  type PassoDaOS,
+} from "../lib/fila-os";
 import { podePedirAvaliacao, mensagemPedidoAvaliacao } from "../lib/avaliacao";
 import { hojeISO } from "../lib/contas";
 import { SeloPrazo } from "../components/SeloPrazo";
@@ -265,8 +277,15 @@ export const OrdensServico: React.FC = () => {
     );
   };
   const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<OSStatus | "todas" | "abertas">("abertas");
+  const [filtro, setFiltro] = useState<FiltroOS>("abertas");
   const [editando, setEditando] = useState<OrdemServico | null>(null);
+  /** Em que passo o formulário abre: "Montar orçamento" vai direto a ele */
+  const [passoInicial, setPassoInicial] = useState(0);
+  const abrirFormulario = (o: OrdemServico, passo = 0) => {
+    setPassoInicial(passo);
+    setEditando(o);
+    setDetalhe(null);
+  };
   const [detalhe, setDetalhe] = useState<OrdemServico | null>(null);
   // Veio de "Virar OS" nos pedidos do site: abre a OS recém-criada, uma vez só.
   const local = useLocation();
@@ -292,7 +311,7 @@ export const OrdensServico: React.FC = () => {
       const nova = ordens.find((o) => o.id === atual.id);
       return nova && nova !== atual ? nova : atual;
     });
-  }, [ordens]);
+  }, [ordens, detalhe]);
   /**
    * Clique duplo no balcão acontece o tempo todo.
    *
@@ -317,26 +336,48 @@ export const OrdensServico: React.FC = () => {
   // comparação crua deixava de achar o histórico por causa de um traço.
   const mesmoImei = mesmoAparelho;
 
+  /**
+   * OS entregue sem nenhum lançamento de dinheiro.
+   *
+   * Tem lista própria e fica visível em qualquer uma porque o caminho errado
+   * (salvar a OS achando que isso conclui a venda) é fácil demais de tomar, e
+   * o prejuízo só aparece no fechamento do mês, quando ninguém lembra mais.
+   */
+  const comDinheiro = useMemo(
+    () => new Set([...movimentos.map((m) => m.osId), ...fiados.map((f) => f.osId)]),
+    [movimentos, fiados]
+  );
+  const semPagamento = (o: OrdemServico): boolean => o.status === "entregue" && !comDinheiro.has(o.id);
+
+  const contagem = useMemo(() => {
+    const c = {} as Record<FiltroOS, number>;
+    for (const f of Object.keys(FILTRO_OS_META) as FiltroOS[])
+      c[f] = ordens.filter((o) => cabeNoFiltro(o, f, semPagamento)).length;
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ordens, comDinheiro]);
+
   const lista = useMemo(() => {
     const b = normalizar(busca);
-    return [...ordens]
-      .filter((o) => {
-        if (filtro === "abertas") return !["entregue", "cancelada"].includes(o.status);
-        if (filtro !== "todas") return o.status === filtro;
-        return true;
-      })
-      .filter((o) => {
-        // busca em cliente, código, aparelho e IMEI (tolerante a campos vazios)
-        const alvo = normalizar(
-          [nomeCliente(o.clienteId), codigoOS(o.numero), o.marca, o.modelo, o.imeiSerial]
-            .map(txt)
-            .join(" ")
-        );
-        return alvo.includes(b);
-      })
-      .sort((a, b) => (b.numero || 0) - (a.numero || 0));
+    const achadas = ordens.filter((o) => {
+      // Quem busca quer achar: a OS entregue mês passado não pode sumir só
+      // porque a lista aberta é a de "Fazer agora".
+      if (!b) return cabeNoFiltro(o, filtro, semPagamento);
+      // busca em cliente, código, aparelho e IMEI (tolerante a campos vazios)
+      const alvo = normalizar(
+        [nomeCliente(o.clienteId), codigoOS(o.numero), o.marca, o.modelo, o.imeiSerial].map(txt).join(" ")
+      );
+      return alvo.includes(b);
+    });
+    // Encerrada não tem urgência: ali vale a mais recente em cima.
+    return !b && (filtro === "fim" || filtro === "sem_pagamento")
+      ? achadas.sort((x, y) => txt(y.atualizadoEm).localeCompare(txt(x.atualizadoEm)))
+      : porUrgencia(achadas);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ordens, busca, filtro, clientes]);
+  }, [ordens, busca, filtro, clientes, comDinheiro]);
+  /** Encerradas crescem para sempre; desenhar mil linhas trava o celular */
+  const [mostrar, setMostrar] = useState(60);
+  useEffect(() => setMostrar(60), [filtro, busca]);
 
   const salvar = async () => {
     if (!editando) return;
@@ -376,6 +417,9 @@ export const OrdensServico: React.FC = () => {
       aviso.alerta(`${trava.titulo}. Motivo: ${trava.motivo}`);
     }
     setEditando(null);
+    // Aberta a OS, o que vem é imprimir, colher a assinatura e mandar o link,
+    // com o cliente ainda no balcão. Está tudo no detalhe.
+    if (nova) setDetalhe(editando);
   };
 
   /**
@@ -387,15 +431,16 @@ export const OrdensServico: React.FC = () => {
       ? {}
       : { senhaAparelho: "", padraoDesbloqueio: "", contaVinculada: "" };
 
-  const mudarStatus = async (o: OrdemServico, status: OSStatus) => {
+  const mudarStatus = async (o: OrdemServico, status: OSStatus): Promise<boolean> => {
     // Marcar "Entregue" no seletor pulava o caixa E o estoque: o aparelho
     // saía da loja e nada era registrado. A entrega tem que passar por
     // Receber ou Fiado, que é onde o dinheiro e a baixa acontecem.
     if (status === "entregue" && o.status !== "entregue") {
-      return aviso.alerta(
+      aviso.alerta(
         "Para entregar, use o botão Receber (dinheiro entra no caixa) ou Fiado " +
           "(fica em A Receber). Assim o estoque baixa e o valor é registrado."
       );
+      return false;
     }
     /*
      * A cobrança do backup vem AQUI, e não na entrega.
@@ -405,28 +450,56 @@ export const OrdensServico: React.FC = () => {
      */
     if (status === "pronta") {
       const pergunta = perguntaAntesDeConcluir(o);
-      if (pergunta && !confirm(pergunta)) return;
+      if (pergunta && !confirm(pergunta)) return false;
     }
     const atualizado: OrdemServico = {
-      ...o,
+      ...mudarSituacao(o, status, nowISO()),
       ...(status === "entregue" ? semSigilo() : {}),
-      status,
-      // marca quando ficou pronta — base para a taxa de armazenamento
-      prontaEm: status === "pronta" ? o.prontaEm || nowISO() : o.prontaEm,
-      atualizadoEm: nowISO(),
-      historico: [...o.historico, { data: nowISO(), status }],
     };
     try {
       await saveOrdem(atualizado);
     } catch (e) {
-      return aviso.erro(
-        "Não foi possível mudar o status:\n\n" + (e instanceof Error ? e.message : String(e))
+      aviso.erro(
+        "Não foi possível mudar a situação:\n\n" + (e instanceof Error ? e.message : String(e))
       );
+      return false;
     }
     // Sem setDetalhe(atualizado) aqui: a janela acompanha a lista (efeito
     // lá em cima), e a lista já tem o que o banco gravou. Pôr `atualizado`
     // por cima apagava da tela o que a gravação acrescentou, como o código
     // de retirada que nasce quando a OS fica pronta.
+    return true;
+  };
+
+  /** O botão principal da OS, na lista e no detalhe. Ver lib/fila-os.ts. */
+  const [andando, setAndando] = useState("");
+  const seguir = async (o: OrdemServico, { acao }: PassoDaOS) => {
+    if (andando) return; // dois toques pulariam duas etapas
+    if (acao.tipo === "receber") return setDetalhe(o);
+    if (acao.tipo === "montar_orcamento") return abrirFormulario(o, 3);
+
+    let alvo = o;
+    if (acao.tipo === "status" && acao.status === "aprovada" && !escolhaConfirmada(o)) {
+      // Aprovar sem dizer O QUE foi aprovado manda o técnico fazer o serviço
+      // da sugestão da loja, que pode não ser o que o cliente escolheu.
+      const nome = opcaoAtual(o);
+      if (!confirm(`O cliente aprovou a opção "${nome}" (${brl(totalOS(o))})?\n\nCancelar para marcar a outra opção.`))
+        return abrirFormulario(o, 3);
+      alvo = comOpcao(o, nome);
+    }
+    const status = acao.tipo === "status" ? acao.status : "aguardando_aprovacao";
+    const temTelefone = !!txt(cliente(o.clienteId)?.telefone).trim();
+    // Antes de gravar: janela aberta depois de um `await` o iPhone bloqueia.
+    if (acao.tipo === "mandar_orcamento" && temTelefone) avisarCliente(mudarSituacao(o, status, nowISO()));
+
+    setAndando(o.id);
+    const mudou = await mudarStatus(alvo, status);
+    setAndando("");
+    if (!mudou) return;
+    if (acao.tipo === "mandar_orcamento" && !temTelefone)
+      aviso.alerta("Cliente sem telefone cadastrado: mostre o orçamento para ele de outro jeito.");
+    // Ficou pronta: o detalhe tem o "Avisar" e o recebimento.
+    if (status === "pronta") setDetalhe(alvo);
   };
 
   /**
@@ -510,18 +583,6 @@ export const OrdensServico: React.FC = () => {
   };
 
   /**
-   * OS entregue sem nenhum lançamento de dinheiro.
-   *
-   * Fica visível já na lista porque o caminho errado (salvar a OS achando
-   * que isso conclui a venda) é fácil demais de tomar — e o prejuízo só
-   * aparece no fechamento do mês, quando ninguém lembra mais.
-   */
-  const semPagamento = (o: OrdemServico): boolean =>
-    o.status === "entregue" &&
-    !movimentos.some((m) => m.osId === o.id) &&
-    !fiados.some((f) => f.osId === o.id);
-
-  /**
    * Cobrar sem saber qual orçamento o cliente aceitou é cobrar pela sugestão
    * da loja. Pergunta em vez de assumir: quem está no balcão sabe a resposta,
    * e o erro só apareceria no fechamento do mês.
@@ -578,7 +639,7 @@ export const OrdensServico: React.FC = () => {
     <div>
       <SectionTitle
         title="Ordens de Serviço"
-        subtitle={`${ordens.length} no total`}
+        subtitle={`${contagem.abertas} na loja, ${contagem.loja} para fazer agora`}
         action={
           <button
             className="btn bg-sinal text-sinal-tinta hover:bg-sinal/90 focus-visible:ring-sinal"
@@ -591,7 +652,7 @@ export const OrdensServico: React.FC = () => {
                */
               const semNumero = problemaParaNumerar(fontesComFalha, "ordens", "uma ordem de serviço");
               if (semNumero) return aviso.erro(semNumero);
-              setEditando(novaOS(proximoNumero));
+              abrirFormulario(novaOS(proximoNumero));
             }}
           >
             <Plus size={18} /> Nova OS
@@ -629,31 +690,35 @@ export const OrdensServico: React.FC = () => {
         );
       })()}
 
-      {/* Filtros */}
-      <div className="mb-4 flex flex-wrap gap-2">
-        {(["abertas", "todas", ...STATUS_LIST] as const).map((f) => (
-          <button
-            key={f}
-            onClick={() => setFiltro(f)}
-            className={`chip !rounded text-xs ${
-              filtro === f
-                ? "bg-tinta text-cartao"
-                : "border border-linha bg-cartao text-tinta-suave hover:border-tinta-suave"
-            }`}
-          >
-            {f === "abertas" ? "Em aberto" : f === "todas" ? "Todas" : OS_STATUS_META[f as OSStatus].label}
-          </button>
-        ))}
-      </div>
-
-      <div className="relative mb-4 max-w-md">
+      <div className="relative mb-3">
         <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-tinta-suave" />
         <input
           className="input !rounded-md !border-linha !bg-cartao pl-10 !text-tinta focus:!border-sinal focus:!ring-sinal/30"
-          placeholder="Buscar por cliente, código ou aparelho..."
+          aria-label="Buscar ordem de serviço"
+          placeholder="Cliente, número, aparelho ou IMEI"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
+      </div>
+
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+        {(Object.keys(FILTRO_OS_META) as FiltroOS[])
+          // "Sem pagamento" só existe quando há o que acertar.
+          .filter((f) => f !== "sem_pagamento" || contagem.sem_pagamento > 0 || filtro === f)
+          .map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={!busca && filtro === f}
+              onClick={() => {
+                setFiltro(f);
+                setBusca("");
+              }}
+              className={`filtro-estoque ${!busca && filtro === f ? "ligado" : ""}`}
+            >
+              {FILTRO_OS_META[f]} <span className="valor">{contagem[f]}</span>
+            </button>
+          ))}
       </div>
 
       {lista.length === 0 ? (
@@ -662,148 +727,97 @@ export const OrdensServico: React.FC = () => {
         <div className="flex flex-col items-center justify-center rounded-md border-2 border-dashed border-linha py-16 text-center">
           <Wrench size={44} className="mb-3 text-linha" />
           <p className="font-semibold text-tinta">
-            {ordens.length === 0 ? "Bancada vazia." : "Nada com esse filtro."}
+            {ordens.length === 0 ? "Bancada vazia." : busca ? "Nenhuma OS com essa busca." : "Nada aqui agora."}
           </p>
           <p className="mt-1 text-sm text-tinta-suave">
-            {ordens.length === 0 ? "Chegou aparelho? Toque em Nova OS." : "Troque o filtro ou apague a busca."}
+            {ordens.length === 0
+              ? "Chegou aparelho? Toque em Nova OS."
+              : busca
+                ? "Confira o nome ou procure pelo número."
+                : "Escolha outra lista em cima."}
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {lista.map((o) => (
-            <div key={o.id} className="os-linha linha-card rounded-md border border-linha bg-cartao p-4">
-              <div className="os-icone flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-concreto text-tinta-suave">
-                <Smartphone size={22} />
-              </div>
-              <div className="linha-card-info">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="valor text-xs font-semibold text-tinta-suave">{codigoOS(o.numero)}</span>
-                  {/* Status é fundo cheio, nunca letra colorida no papel: no
-                      modo escuro a letra colorida não passa contraste
-                      (docs/DESIGN.md). As cores de status já são apagadas de
-                      propósito, para dez delas na lista não virarem borrão. */}
-                  <span
-                    className={`os-status inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${OS_STATUS_META[o.status].carimbo}`}
-                  >
-                    {OS_STATUS_META[o.status].label}
-                  </span>
-                  {(() => {
-                    // "Esse conserto ainda está na garantia?" chega toda
-                    // semana. A resposta estava em duas telas mais uma conta
-                    // de cabeça — e errar custa dos dois lados.
-                    const g = garantiaDaOS(o);
-                    if (g.situacao !== "valida") return null;
-                    return (
-                      <span
-                        className={`badge ${GARANTIA_META.valida.cor}`}
-                        title={`Garantia até ${g.ate.split("-").reverse().join("/")}`}
-                      >
-                        <ShieldCheck size={11} /> Garantia {g.diasRestantes}d
+        <ul className="lista-os">
+          {lista.slice(0, mostrar).map((o) => {
+            const u = urgenciaDaOS(o);
+            const passo = proximoPasso(o, totalOS(o), semPagamento(o));
+            const c = cliente(o.clienteId);
+            const recebido = recebidoDaOS(movimentos, o.id);
+            const resta = faltaNaOS(totalOS(o), movimentos, o.id);
+            const guarda = taxaArmazenamento(o, config.taxaArmazenamentoDia || 0, config.diasAbandono || 90);
+            const garantia = garantiaDaOS(o);
+            return (
+              <li key={o.id} data-nivel={u.nivel}>
+                <button type="button" className="ordem" onClick={() => setDetalhe(o)}>
+                  <span className="topo">
+                    <span className="valor">{codigoOS(o.numero)}</span>
+                    {/* Status é fundo cheio, nunca letra colorida no papel: no
+                        modo escuro a letra colorida não passa contraste
+                        (docs/DESIGN.md). */}
+                    <span className={`situacao ${OS_STATUS_META[o.status].carimbo}`}>{OS_STATUS_META[o.status].label}</span>
+                    {classificacaoDe(c) !== "normal" && (
+                      <span className={`badge ${CLASSIFICACAO_META[classificacaoDe(c)].cor}`} title={txt(c?.motivoClassificacao)}>
+                        <ShieldAlert size={11} /> {CLASSIFICACAO_META[classificacaoDe(c)].label}
                       </span>
-                    );
-                  })()}
-                  {semPagamento(o) && (
-                    <button
-                      className="inline-flex items-center gap-1 rounded bg-status-aprovacao px-2 py-0.5 text-xs font-semibold text-white hover:opacity-90"
-                      onClick={() => setDetalhe(o)}
-                      title="Nada foi lançado no caixa para esta OS"
-                    >
-                      <AlertTriangle size={12} /> Sem pagamento — receber
-                    </button>
-                  )}
-                  <SeloPrazo os={o} soRisco />
-                  {(() => {
-                    const dias = diasEmPosse(o);
-                    const t = taxaArmazenamento(o, config.taxaArmazenamentoDia || 0, config.diasAbandono || 90);
-                    if (t.valor > 0)
-                      return (
-                        <span
-                          className="inline-flex items-center gap-1 rounded bg-status-cancelada px-2 py-0.5 text-xs font-semibold text-white"
-                          title={`${t.diasExcedidos} dia(s) além do prazo`}
-                        >
-                          <AlertTriangle size={11} /> Guarda <span className="valor">{brl(t.valor)}</span>
-                        </span>
-                      );
-                    // O selo de abandono (30/60/90) já diz isto, com mais peso.
-                    if (dias >= 15 && !alertaDeAbandono(o))
-                      return (
-                        <span
-                          className="inline-flex items-center gap-1 rounded border border-linha bg-concreto px-2 py-0.5 text-xs font-semibold text-tinta"
-                          title="Aparelho parado há muito tempo"
-                        >
-                          <Clock size={11} /> <span className="valor">{dias}</span> dias
-                        </span>
-                      );
-                    return null;
-                  })()}
-                </div>
-                {/* O `truncate` tem que ficar no TEXTO, não no `p`: num
-                    contêiner flex ele não corta nada, e o nome comprido
-                    quebrava em pedaços de duas letras por linha. */}
-                <p className="flex items-center gap-1.5 font-bold text-tinta">
-                  <span className="os-nome truncate">{nomeCliente(o.clienteId)}</span>
-                  {classificacaoDe(cliente(o.clienteId)) !== "normal" && (
-                    <span
-                      className={`badge shrink-0 ${
-                        CLASSIFICACAO_META[classificacaoDe(cliente(o.clienteId))].cor
-                      }`}
-                      title={txt(cliente(o.clienteId)?.motivoClassificacao)}
-                    >
-                      <ShieldAlert size={11} />
-                      {CLASSIFICACAO_META[classificacaoDe(cliente(o.clienteId))].label}
+                    )}
+                  </span>
+                  <span className="nome">{nomeCliente(o.clienteId)}</span>
+                  <span className="detalhe">
+                    {[o.marca, o.modelo].map(txt).filter(Boolean).join(" ") || o.tipoAparelho}: {o.defeitoRelatado}
+                  </span>
+                  {/* "Ainda está na garantia?" chega toda semana, e errar
+                      custa dos dois lados. */}
+                  {(u.texto || semPagamento(o) || garantia.situacao === "valida") && (
+                    <span className="recado">
+                      {semPagamento(o)
+                        ? "Entregue sem pagamento lançado"
+                        : u.texto || `Garantia vale mais ${garantia.diasRestantes} dias`}
                     </span>
                   )}
-                </p>
-                <p className="truncate text-sm text-tinta-suave">
-                  {o.marca} {o.modelo} · {o.defeitoRelatado}
-                </p>
-              </div>
-              <div className="linha-card-fim text-right">
-                <p className="valor font-semibold text-tinta">{brl(totalOS(o))}</p>
-                {/*
-                  O SINAL PRECISA APARECER AQUI.
-
-                  Sem esta linha o sinal seria invisível: a OS ficaria com
-                  cara de intocada, ninguém cobraria o resto, e o dinheiro
-                  que já entrou não bateria com nada. É o mesmo erro que o
-                  caderno do balcão comete.
-
-                  Só aparece quando há sinal E ainda falta — OS paga por
-                  inteiro e OS sem nenhum pagamento não têm o que dizer aqui.
-                */}
-                {(() => {
-                  const recebido = recebidoDaOS(movimentos, o.id);
-                  const resta = faltaNaOS(totalOS(o), movimentos, o.id);
-                  if (recebido <= 0 || resta <= 0) return null;
-                  return (
-                    <p className="text-xs font-semibold text-sinal">
-                      Sinal de <span className="valor">{brl(recebido)}</span> · faltam{" "}
-                      <span className="valor">{brl(resta)}</span>
-                    </p>
-                  );
-                })()}
-                <p className="valor text-xs text-tinta-suave">{formatDateTime(o.atualizadoEm)}</p>
-              </div>
-              <div className="linha-card-fim ml-auto flex gap-1.5">
-                <button className="btn-ghost !p-2 !text-tinta-suave hover:!bg-concreto" title="Detalhes" onClick={() => setDetalhe(o)}>
-                  <Eye size={16} />
                 </button>
-                <button className="btn-ghost !p-2 hover:!bg-concreto" title="Avisar cliente" onClick={() => avisarCliente(o)}>
-                  <MessageCircle size={16} className="text-emerald-600" />
-                </button>
-                <button className="btn-ghost !p-2 !text-tinta-suave hover:!bg-concreto" title="Editar" onClick={() => setEditando(o)}>
-                  <Pencil size={16} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+                <div className="quanto">
+                  {/* Zero parece "de graça". O que falta é orçar. */}
+                  {totalOS(o) > 0 ? <span className="valor total">{brl(totalOS(o))}</span> : <span>Sem orçamento</span>}
+                  {/* O sinal precisa aparecer aqui: sem ele a OS fica com cara
+                      de intocada e ninguém cobra o resto. */}
+                  {recebido > 0 && resta > 0 && (
+                    <span>
+                      Pagou <span className="valor">{brl(recebido)}</span>, falta <span className="valor">{brl(resta)}</span>
+                    </span>
+                  )}
+                  {guarda.valor > 0 && (
+                    <span title={`${guarda.diasExcedidos} dia(s) além do prazo`}>
+                      mais guarda <span className="valor">{brl(guarda.valor)}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="acoes">
+                  {passo && (
+                    <button type="button" className="passo" disabled={!!andando} onClick={() => seguir(o, passo)}>
+                      {andando === o.id ? "Gravando..." : passo.rotulo}
+                    </button>
+                  )}
+                  <button type="button" className="avisar" aria-label="Avisar cliente no WhatsApp" title="Avisar cliente" onClick={() => avisarCliente(o)}>
+                    <MessageCircle size={20} />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {lista.length > mostrar && (
+        <button className="btn-secondary mt-3 w-full" onClick={() => setMostrar((n) => n + 60)}>
+          Mostrar mais ({lista.length - mostrar})
+        </button>
       )}
 
       {/* MODAL FORM */}
       {editando && (
         <OSForm
           os={editando}
+          passoInicial={passoInicial}
           setOs={setEditando}
           clientes={clientes}
           produtos={produtos}
@@ -832,11 +846,11 @@ export const OrdensServico: React.FC = () => {
           }
           onClose={() => setDetalhe(null)}
           onStatus={(s) => mudarStatus(detalhe, s)}
+          passo={proximoPasso(detalhe, totalOS(detalhe), semPagamento(detalhe))}
+          andando={!!andando}
+          onSeguir={(p) => seguir(detalhe, p)}
           onAvisar={() => avisarCliente(detalhe)}
-          onEditar={() => {
-            setEditando(detalhe);
-            setDetalhe(null);
-          }}
+          onEditar={() => abrirFormulario(detalhe)}
           onExcluir={async () => {
             // Com dinheiro lançado, apagar deixa a entrada do caixa apontando
             // para uma OS que não existe — e o mês fecha com receita sem
@@ -1215,9 +1229,10 @@ const OSForm: React.FC<{
    * esses dois dados.
    */
   produtos: Produto[];
-  onSave: () => void;
+  onSave: () => Promise<unknown>;
   onClose: () => void;
-}> = ({ os, setOs, clientes, produtos, onSave, onClose }) => {
+  passoInicial: number;
+}> = ({ os, setOs, clientes, produtos, onSave, onClose, passoInicial }) => {
   // O ramo vem do store, e não por prop: passar por parâmetro obrigaria a
   // mexer em toda chamada, e o que muda aqui é só qual campo aparece.
   // As ordens também: são o histórico que a Sugestão compara.
@@ -1232,6 +1247,42 @@ const OSForm: React.FC<{
   const osAtual = React.useRef(os);
   osAtual.current = os;
   const osNova = !(ordens || []).some((o) => o.id === os.id);
+  /*
+   * Eram dezoito campos numa rolagem só, com o cliente esperando em pé. Agora
+   * são três passos no balcão; laudo, peças e valores ficam no quarto, que é
+   * da bancada. Na OS que já existe os quatro viram abas.
+   */
+  const [passo, setPasso] = useState(passoInicial);
+  const [salvando, setSalvando] = useState(false);
+  const topo = React.useRef<HTMLDivElement>(null);
+  /*
+   * O que falta aparece no alto do passo, e não no aviso flutuante: no
+   * celular o aviso cai em cima do "Continuar". Some assim que se resolve.
+   */
+  const [cobrar, setCobrar] = useState(-1);
+  const falta = cobrar === passo ? faltaNoPasso(os, passo) : "";
+  const pararEm = (i: number) => {
+    setPasso(i);
+    setCobrar(i);
+    topo.current?.scrollIntoView({ block: "start" });
+  };
+  const irPara = (n: number) => {
+    // Voltar é livre. Para a frente, o que falta segura aqui, e não no fim.
+    for (let i = 0; osNova && i < n; i++) {
+      if (faltaNoPasso(os, i)) return pararEm(i);
+    }
+    setPasso(n);
+    topo.current?.scrollIntoView({ block: "start" });
+  };
+  const gravar = async () => {
+    if (salvando) return;
+    for (let i = 0; i < 3; i++) {
+      if (faltaNoPasso(os, i)) return pararEm(i);
+    }
+    setSalvando(true);
+    await onSave(); // erro-tratado-por-quem-chama: `salvar` mostra a mensagem
+    setSalvando(false);
+  };
   const trava = travaAtendimento(clientes.find((c) => c.id === os.clienteId));
 
   const addPeca = (opcao?: string) =>
@@ -1395,16 +1446,43 @@ const OSForm: React.FC<{
     <Modal
       open
       onClose={onClose}
-      title={`Ordem de Serviço ${codigoOS(os.numero)}`}
+      title={osNova ? `Nova OS ${codigoOS(os.numero)}` : `Editar ${codigoOS(os.numero)}`}
       maxWidth="max-w-4xl"
       footer={
         <>
-          <button className="btn-secondary" onClick={onClose}>Cancelar</button>
-          <button className="btn-primary" onClick={onSave}>Salvar OS</button>
+          <button className="btn-secondary" onClick={() => (osNova && passo > 0 ? irPara(passo - 1) : onClose())}>
+            {osNova && passo > 0 ? "Voltar" : "Cancelar"}
+          </button>
+          {osNova && passo === 2 && (
+            <button className="btn-secondary" onClick={() => irPara(3)}>Já montar o orçamento</button>
+          )}
+          {osNova && passo < 2 ? (
+            <button className="btn-primary" onClick={() => irPara(passo + 1)}>Continuar</button>
+          ) : (
+            <button className="btn-primary" disabled={salvando} onClick={gravar}>
+              {salvando ? "Gravando..." : osNova ? "Abrir OS" : "Salvar OS"}
+            </button>
+          )}
         </>
       }
     >
       <div className="space-y-6">
+        <div className="passos-os" ref={topo}>
+          {PASSOS_DA_OS.slice(0, osNova && passo < 3 ? 3 : 4).map((nome, i) => (
+            <button key={nome} type="button" aria-current={passo === i ? "step" : undefined} onClick={() => irPara(i)}>
+              {osNova && passo < 3 && <span className="valor">{i + 1}</span>} {nome}
+            </button>
+          ))}
+        </div>
+        {falta && (
+          <p role="alert" className="falta-os">
+            {falta}
+          </p>
+        )}
+
+        {/* Cliente. Escondido, e não desmontado: a foto que ainda está
+            subindo não pode se perder na troca de passo. */}
+        <div hidden={passo !== 0} className="space-y-6">
         {/* Ditar a OS: só na OS nova. Preenche os campos vazios; salvar
             continua sendo o botão de sempre, depois de conferir. */}
         {osNova && (
@@ -1416,10 +1494,11 @@ const OSForm: React.FC<{
           />
         )}
 
-        {/* Cliente & Status */}
-        <div className="grid gap-4 sm:grid-cols-2">
+        {/* A situação não se escolhe aqui: marcar "Entregue" por este campo
+            pulava o caixa e o estoque. Ela anda pelo botão da OS. */}
+        <div className="min-h-[19rem]">
           <Field label="Cliente *">
-            <ClienteSelect clientes={clientes} value={os.clienteId} onChange={(id) => setOs({ ...os, clienteId: id })} />
+            <ClienteSelect clientes={clientes} value={os.clienteId} onChange={(id) => setOs({ ...osAtual.current, clienteId: id })} />
             {/* Avisa na hora de escolher, não depois de digitar a OS inteira */}
             {trava.avisa && (
               <div
@@ -1441,19 +1520,12 @@ const OSForm: React.FC<{
               </div>
             )}
           </Field>
-          <Field label="Status">
-            <select
-              className="input"
-              value={os.status}
-              onChange={(e) => setOs({ ...os, status: e.target.value as OSStatus })}
-            >
-              {STATUS_LIST.map((s) => (
-                <option key={s} value={s}>{OS_STATUS_META[s].label}</option>
-              ))}
-            </select>
-          </Field>
         </div>
 
+        </div>
+
+        {/* Aparelho. */}
+        <div hidden={passo !== 1} className="space-y-6">
         {/* Aparelho */}
         <fieldset className="rounded-xl border border-slate-200 p-4">
           <legend className="flex items-center gap-1 px-2 text-sm font-bold text-slate-600">
@@ -1631,6 +1703,42 @@ const OSForm: React.FC<{
         </fieldset>
         )}
 
+        <div>
+          <label className="label">Checklist de entrada</label>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {checklistDoRamo(ramo).map((item) => (
+              <label key={item} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded"
+                  checked={!!os.checklist[item]}
+                  onChange={(e) => setOs({ ...os, checklist: { ...os.checklist, [item]: e.target.checked } })}
+                />
+                {item}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="label">Fotos do aparelho na entrada</label>
+          <p className="mb-2 text-xs text-slate-500">
+            Só para a loja. Servem de prova do estado do aparelho na retirada e
+            o cliente não vê nenhuma delas.
+          </p>
+          <FotosAparelho
+            fotos={os.fotos || []}
+            onChange={(fotos) => setOs({ ...osAtual.current, fotos })}
+          />
+        </div>
+
+        </div>
+
+        {/* Defeito. */}
+        <div hidden={passo !== 2} className="space-y-6">
+        <Field label="Defeito relatado pelo cliente *">
+          <textarea className="input" rows={3} value={os.defeitoRelatado} onChange={(e) => setOs({ ...os, defeitoRelatado: e.target.value })} />
+        </Field>
         {/* Retorno em garantia liga o relógio de 30 dias do CDC. Sem a marca,
             o retorno esperava peça como qualquer OS e o prazo estourava sem
             ninguém ver. Ver lib/prazos.ts. */}
@@ -1646,39 +1754,6 @@ const OSForm: React.FC<{
             corridos, contados de hoje, para resolver (CDC).
           </span>
         </label>
-
-        {/* Defeito e checklist */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Defeito relatado pelo cliente *">
-            <textarea className="input" rows={3} value={os.defeitoRelatado} onChange={(e) => setOs({ ...os, defeitoRelatado: e.target.value })} />
-          </Field>
-          <Field label="Defeito constatado / laudo técnico">
-            <textarea className="input" rows={3} value={os.defeitoConstatado} onChange={(e) => setOs({ ...os, defeitoConstatado: e.target.value })} />
-          </Field>
-        </div>
-
-        <PrecoDaTabela os={os} onUsar={(p) => setOs({ ...os, pecas: [...(os.pecas || []), p] })} />
-
-        {/* Sugestão pelo histórico da loja (e, se pedir, pela IA). Só
-            preenche campo quando o técnico clica em "Usar". */}
-        <SugestaoDaOS
-          os={os}
-          ordens={ordens || []}
-          produtos={produtos}
-          onUsarOrcamento={(pecas, maoDeObra) =>
-            setOs({
-              ...os,
-              pecas: [...(os.pecas || []), ...pecas],
-              ...(maoDeObra !== null ? { maoDeObra } : {}),
-            })
-          }
-          onUsarLaudo={(texto) =>
-            setOs({
-              ...os,
-              defeitoConstatado: [txt(os.defeitoConstatado).trim(), texto].filter(Boolean).join("\n"),
-            })
-          }
-        />
 
         {/*
           QUAL WINDOWS. Aparece sozinho quando o serviço é formatação ou
@@ -1741,34 +1816,56 @@ const OSForm: React.FC<{
           )}
         </div>
 
-        <div>
-          <label className="label">Checklist de entrada</label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {checklistDoRamo(ramo).map((item) => (
-              <label key={item} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded"
-                  checked={!!os.checklist[item]}
-                  onChange={(e) => setOs({ ...os, checklist: { ...os.checklist, [item]: e.target.checked } })}
-                />
-                {item}
-              </label>
-            ))}
-          </div>
+        <PrecoDaTabela os={os} onUsar={(p) => setOs({ ...os, pecas: [...(os.pecas || []), p] })} />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Técnico responsável">
+            <input className="input" value={os.tecnico} onChange={(e) => setOs({ ...os, tecnico: e.target.value })} />
+          </Field>
+          {/* Sai na página do cliente. "Quando fica pronto?" é a ligação que
+              mais tira o técnico da bancada. */}
+          <Field label="Previsão de entrega">
+            <input
+              type="date"
+              className="input"
+              value={os.previsaoEntrega || ""}
+              // Vazio, e não undefined: undefined some do JSON e a data antiga
+              // ficaria gravada no banco.
+              onChange={(e) => setOs({ ...os, previsaoEntrega: e.target.value })}
+            />
+          </Field>
         </div>
 
-        <div>
-          <label className="label">Fotos do aparelho na entrada</label>
-          <p className="mb-2 text-xs text-slate-500">
-            Só para a loja. Servem de prova do estado do aparelho na retirada e
-            o cliente não vê nenhuma delas.
-          </p>
-          <FotosAparelho
-            fotos={os.fotos || []}
-            onChange={(fotos) => setOs({ ...os, fotos })}
-          />
+        <Field label="Observações internas">
+          <textarea className="input" rows={2} value={os.observacoes} onChange={(e) => setOs({ ...os, observacoes: e.target.value })} />
+        </Field>
         </div>
+
+        {/* Orçamento. */}
+        <div hidden={passo !== 3} className="space-y-6">
+        <Field label="Defeito constatado / laudo técnico">
+          <textarea className="input" rows={3} value={os.defeitoConstatado} onChange={(e) => setOs({ ...os, defeitoConstatado: e.target.value })} />
+        </Field>
+        {/* Sugestão pelo histórico da loja (e, se pedir, pela IA). Só
+            preenche campo quando o técnico clica em "Usar". */}
+        <SugestaoDaOS
+          os={os}
+          ordens={ordens || []}
+          produtos={produtos}
+          onUsarOrcamento={(pecas, maoDeObra) =>
+            setOs({
+              ...os,
+              pecas: [...(os.pecas || []), ...pecas],
+              ...(maoDeObra !== null ? { maoDeObra } : {}),
+            })
+          }
+          onUsarLaudo={(texto) =>
+            setOs({
+              ...os,
+              defeitoConstatado: [txt(os.defeitoConstatado).trim(), texto].filter(Boolean).join("\n"),
+            })
+          }
+        />
 
         {/*
           As fotos do laudo são as ÚNICAS que saem para o cliente, e por isso
@@ -1790,7 +1887,7 @@ const OSForm: React.FC<{
           </p>
           <FotosAparelho
             fotos={os.fotosLaudo || []}
-            onChange={(fotosLaudo) => setOs({ ...os, fotosLaudo })}
+            onChange={(fotosLaudo) => setOs({ ...osAtual.current, fotosLaudo })}
             pasta="laudos"
           />
 
@@ -1804,7 +1901,7 @@ const OSForm: React.FC<{
           </label>
           <VideosAparelho
             videos={os.videosLaudo || []}
-            onChange={(videosLaudo) => setOs({ ...os, videosLaudo })}
+            onChange={(videosLaudo) => setOs({ ...osAtual.current, videosLaudo })}
           />
         </div>
 
@@ -1957,7 +2054,7 @@ const OSForm: React.FC<{
         </fieldset>
 
         {/* Financeiro */}
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Mão de obra (R$)">
             <InputNumero
               className="input"
@@ -1970,21 +2067,6 @@ const OSForm: React.FC<{
               className="input"
               value={os.desconto}
               onChange={(v) => setOs({ ...os, desconto: (v ?? 0) })}
-            />
-          </Field>
-          <Field label="Técnico responsável">
-            <input className="input" value={os.tecnico} onChange={(e) => setOs({ ...os, tecnico: e.target.value })} />
-          </Field>
-          {/* Sai na página do cliente. "Quando fica pronto?" é a ligação que
-              mais tira o técnico da bancada. */}
-          <Field label="Previsão de entrega">
-            <input
-              type="date"
-              className="input"
-              value={os.previsaoEntrega || ""}
-              // Vazio, e não undefined: undefined some do JSON e a data antiga
-              // ficaria gravada no banco.
-              onChange={(e) => setOs({ ...os, previsaoEntrega: e.target.value })}
             />
           </Field>
         </div>
@@ -2007,9 +2089,8 @@ const OSForm: React.FC<{
           )}
         </div>
 
-        <Field label="Observações internas">
-          <textarea className="input" rows={2} value={os.observacoes} onChange={(e) => setOs({ ...os, observacoes: e.target.value })} />
-        </Field>
+        </div>
+
       </div>
     </Modal>
   );
@@ -2219,6 +2300,10 @@ export const OSDetalhe: React.FC<{
   config: Config;
   onClose: () => void;
   onStatus: (s: OSStatus) => void;
+  /** O próximo passo desta OS (lib/fila-os.ts) */
+  passo?: PassoDaOS | null;
+  andando?: boolean;
+  onSeguir?: (p: PassoDaOS) => void;
   onAvisar: () => void;
   onEditar: () => void;
   onExcluir: () => void;
@@ -2231,7 +2316,7 @@ export const OSDetalhe: React.FC<{
   historicoAparelho: OrdemServico[];
   /** Gravação em andamento: o botão não pode aceitar o segundo clique */
   registrando: boolean;
-}> = ({ os, clienteNome, cliente, config, onClose, onStatus, onAvisar, onEditar, onExcluir, onReceber, onFiado, onEntregarPago, pagamentoRegistrado, historicoAparelho, registrando }) => {
+}> = ({ os, clienteNome, cliente, config, onClose, onStatus, passo, andando, onSeguir, onAvisar, onEditar, onExcluir, onReceber, onFiado, onEntregarPago, pagamentoRegistrado, historicoAparelho, registrando }) => {
   // `movimentos` vem do store porque é lá que o dinheiro da OS mora: um
   // campo separado começaria a divergir do caixa no primeiro estorno.
   const { ramo, movimentos, clientes, saveCliente } = useApp();
@@ -2366,6 +2451,229 @@ export const OSDetalhe: React.FC<{
       aviso.sucesso("Link de acompanhamento copiado.");
     }
   };
+  /*
+   * Na retirada, receber É o que se faz com a OS: vinha no fim da janela,
+   * depois da senha, do histórico e das fotos. Antes de pronta fica embaixo,
+   * porque aí o dinheiro (um sinal) é exceção.
+   */
+  const dinheiroEmCima = os.status === "pronta" || (os.status === "entregue" && !pagamentoRegistrado);
+  const urgencia = urgenciaDaOS(os);
+  const blocoDinheiro = (
+      <>
+        {/* Entregue mas sem nenhum pagamento registrado: precisa de saída */}
+        {os.status === "entregue" && !pagamentoRegistrado && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 no-print">
+            <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-800">
+              <AlertTriangle size={16} /> Esta OS foi entregue sem registro de pagamento
+            </p>
+            <p className="mb-3 text-xs text-amber-700">
+              Nada entrou no caixa e o estoque pode não ter sido baixado. Registre
+              agora para a conta ficar certa.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <SeletorDeForma forma={forma} onForma={setForma} />
+              <button className="btn-success !py-1.5 text-sm" disabled={registrando} onClick={() => onReceber(parcelasFinais)}>
+                {registrando ? "Registrando..." : `Registrar ${brl(restaCobrar)} no caixa`}
+              </button>
+              <button className="btn-secondary !py-1.5 text-sm" disabled={registrando} onClick={onFiado}>
+                <HandCoins size={15} /> Lançar como fiado
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/*
+          JÁ ESTÁ PAGO — Pix pelo link ou sinal cheio no balcão.
+
+          Sem este bloco, a OS paga aparecia com "Receber R$ 0,00": o botão
+          não fechava nada e o aparelho não tinha como sair pelo sistema.
+          Aqui só se entrega: nenhum dinheiro entra de novo.
+        */}
+        {os.status !== "entregue" && os.status !== "cancelada" && restaCobrar === 0 && jaRecebido > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 p-3 no-print">
+            <CheckCircle2 size={18} className="text-emerald-600" />
+            <span className="min-w-0 flex-1 text-sm text-emerald-800">
+              Já está pago: <b>{brl(jaRecebido)}</b> no caixa. É só entregar.
+            </span>
+            <button className="btn-success !py-1.5 text-sm" disabled={registrando} onClick={onEntregarPago}>
+              {registrando ? "Registrando..." : "Entregar"}
+            </button>
+          </div>
+        )}
+
+        {/* Receber pagamento */}
+        {os.status !== "entregue" && os.status !== "cancelada" && !(restaCobrar === 0 && jaRecebido > 0) && (
+          <div className="rounded-xl bg-emerald-50 p-3 no-print">
+            <div className="mb-2">
+              <BotaoSimularParcelas valor={restaCobrar} descricao={`${os.marca} ${os.modelo}`.trim()} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <DollarSign size={18} className="text-emerald-600" />
+              <span className="text-sm font-semibold text-emerald-800">Receber e entregar:</span>
+              {!dividido && <SeletorDeForma forma={forma} onForma={setForma} />}
+              {!dividido && parcial && (
+                <InputNumero dinheiro
+                  className="input !w-28 !py-1.5 text-sm"
+                  min={0}
+                  value={valorParcial}
+                  onChange={setValorParcial}
+                />
+              )}
+              {conta.situacao !== "parcial" && (
+                <button
+                  className="btn-success !py-1.5 text-sm"
+                  disabled={registrando}
+                  onClick={() => onReceber(parcelasFinais)}
+                >
+                  {registrando ? "Registrando..." : `Receber ${brl(conta.agora || restaCobrar)}`}
+                </button>
+              )}
+              <button className="btn-secondary !py-1.5 text-sm" disabled={registrando} onClick={onFiado} title="Entregar e deixar para pagar depois">
+                <HandCoins size={15} /> Fiado
+              </button>
+            </div>
+
+            {/* Já entrou dinheiro antes: o botão acima cobra só o que falta. */}
+            {jaRecebido > 0 && (
+              <p className="mt-2 text-xs text-emerald-800">
+                Já recebido nesta OS: <b>{brl(jaRecebido)}</b> de {brl(aCobrar)}.
+              </p>
+            )}
+
+            {/*
+              O CLIENTE PAGOU MENOS DO QUE A CONTA.
+
+              Antes o sistema respondia "Faltam R$ 500 para fechar a venda" e
+              acabava ali — e o atendente resolvia por fora, no caderno, que é
+              onde o valor some.
+
+              As duas saídas não são a mesma coisa, e a diferença é o
+              APARELHO: no fiado ele sai hoje e vira dívida em A Receber; no
+              sinal ele fica na loja. Por isso são dois botões e não um
+              seletor: cada um diz o que acontece com o aparelho.
+            */}
+            {conta.situacao === "parcial" && (
+              <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5">
+                <p className="text-sm font-semibold text-amber-900">
+                  Faltam {brl(conta.falta)}. O que fazer com o resto?
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {(Object.keys(DESTINO_META) as DestinoDoResto[]).map((k) => (
+                    <button
+                      key={k}
+                      className="rounded-lg border border-amber-300 bg-white p-2 text-left transition hover:bg-amber-100 disabled:opacity-60"
+                      disabled={registrando}
+                      onClick={() => onReceber(parcelasFinais, k)}
+                    >
+                      <span className="block text-sm font-semibold text-slate-800">
+                        {DESTINO_META[k].label}
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        {DESTINO_META[k].explicacao}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/*
+              Conserto de R$ 800 pago metade no cartão e metade em espécie é
+              comum na bancada. Numa forma só, a gaveta acusava falta de
+              R$ 400 e a maquininha, sobra de R$ 400 — todo dia, sem origem.
+            */}
+            {!dividido ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  className="btn-ghost !py-1 text-xs"
+                  onClick={() => {
+                    setDividido(true);
+                    setParcelas([{ forma, valor: restaCobrar }]);
+                  }}
+                >
+                  <Plus size={13} /> Dividir entre formas de pagamento
+                </button>
+                <button
+                  className="btn-ghost !py-1 text-xs"
+                  onClick={() => {
+                    const ligando = !parcial;
+                    setParcial(ligando);
+                    // Nasce no valor cheio: quem abriu vai BAIXAR o número, e
+                    // começar em branco faria o botão sumir até digitar algo.
+                    setValorParcial(ligando ? restaCobrar : undefined);
+                  }}
+                >
+                  <HandCoins size={13} /> {parcial ? "Pagou tudo" : "Recebeu só uma parte?"}
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2 space-y-2">
+                {parcelas.map((pc, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <SeletorDeForma
+                      forma={pc.forma}
+                      onForma={(f) =>
+                        setParcelas((v) => v.map((x, n) => (n === i ? { ...x, forma: f } : x)))
+                      }
+                    />
+                    <InputNumero
+                      className="input !w-28 !py-1.5 text-sm"
+                      min={0}
+                      value={pc.valor}
+                      onChange={(v) =>
+                        setParcelas((x) => x.map((y, n) => (n === i ? { ...y, valor: v ?? 0 } : y)))
+                      }
+                    />
+                    <button
+                      className="btn-ghost !p-2 text-red-500"
+                      onClick={() => setParcelas((v) => v.filter((_, n) => n !== i))}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className={falta > 0 ? "font-bold text-amber-700" : "text-slate-500"}>
+                    {falta > 0 ? `Faltam ${brl(falta)}` : "Fechou certo"}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      className="btn-ghost !py-1 text-xs"
+                      onClick={() =>
+                        setParcelas((v) => [
+                          ...v,
+                          {
+                            // A linha nova nasce numa forma que ainda não está
+                            // na lista: nascendo sempre em dinheiro, o toque
+                            // não servia para nada e `consolidar` juntava as
+                            // duas de volta num lançamento só.
+                            forma:
+                              FORMAS_DE_COMPRA.find((x) => !v.some((y) => y.forma === x.k))?.k ||
+                              "dinheiro",
+                            valor: falta,
+                          },
+                        ])
+                      }
+                    >
+                      <Plus size={13} /> Forma
+                    </button>
+                    <button
+                      className="btn-ghost !py-1 text-xs"
+                      onClick={() => {
+                        setDividido(false);
+                        setParcelas([]);
+                      }}
+                    >
+                      Uma forma só
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </>
+  );
   return (
     <Modal
       open
@@ -2382,8 +2690,8 @@ export const OSDetalhe: React.FC<{
               Incluir cliente no recibo
             </label>
           </div>
-          <div className="flex gap-2">
-            <button className="btn-secondary" onClick={linkRastreio}><LinkIcon size={16} /> Link p/ cliente</button>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-secondary" title="Link para o cliente acompanhar" onClick={linkRastreio}><LinkIcon size={16} /> Link</button>
             <button className="btn-success" onClick={onAvisar}><MessageCircle size={16} /> Avisar</button>
             <button className="btn-primary" onClick={onEditar}><Pencil size={16} /> Editar</button>
           </div>
@@ -2419,6 +2727,36 @@ export const OSDetalhe: React.FC<{
           </span>
         </div>
 
+        {passo && passo.acao.tipo !== "receber" && onSeguir && (
+          <div className="agora-os no-print" data-nivel={urgencia.nivel}>
+            <span>{urgencia.texto || OS_STATUS_META[os.status].label}</span>
+            <button type="button" disabled={andando} onClick={() => onSeguir(passo)}>
+              {andando ? "Gravando..." : passo.rotulo}
+            </button>
+          </div>
+        )}
+        {dinheiroEmCima && blocoDinheiro}
+
+        {/* Alterar status */}
+        <details className="no-print">
+          <summary className="cursor-pointer py-2 text-sm font-semibold text-tinta-suave">Mudar para outra situação</summary>
+          <div className="flex flex-wrap gap-1.5">
+            {STATUS_LIST.map((s) => (
+              <button
+                key={s}
+                onClick={() => onStatus(s)}
+                className={`min-h-[2.75rem] rounded px-2.5 py-1 text-sm font-semibold transition sm:min-h-0 ${
+                  os.status === s
+                    ? OS_STATUS_META[s].carimbo
+                    : "border border-linha bg-cartao text-tinta-suave hover:border-tinta-suave"
+                }`}
+              >
+                {OS_STATUS_META[s].label}
+              </button>
+            ))}
+          </div>
+        </details>
+
         {/* Etiqueta com QR Code de acompanhamento */}
         <div className="flex items-center gap-3 rounded-md border border-dashed border-linha bg-concreto p-3">
           <div className="shrink-0 rounded bg-white p-1.5 ring-1 ring-linha">
@@ -2435,26 +2773,6 @@ export const OSDetalhe: React.FC<{
         </div>
 
         <QuadroTermos os={os} cliente={cliente} config={config} />
-
-        {/* Alterar status */}
-        <div className="no-print">
-          <p className="rotulo mb-1">Mudar a situação</p>
-          <div className="flex flex-wrap gap-1.5">
-            {STATUS_LIST.map((s) => (
-              <button
-                key={s}
-                onClick={() => onStatus(s)}
-                className={`min-h-[2.25rem] rounded px-2.5 py-1 text-xs font-semibold transition sm:min-h-0 ${
-                  os.status === s
-                    ? OS_STATUS_META[s].carimbo
-                    : "border border-linha bg-cartao text-tinta-suave hover:border-tinta-suave"
-                }`}
-              >
-                {OS_STATUS_META[s].label}
-              </button>
-            ))}
-          </div>
-        </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Info label="Cliente" value={clienteNome} />
@@ -2727,218 +3045,7 @@ export const OSDetalhe: React.FC<{
 
         <NotaFiscalDaOS os={os} config={config} />
 
-        {/* Entregue mas sem nenhum pagamento registrado: precisa de saída */}
-        {os.status === "entregue" && !pagamentoRegistrado && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 no-print">
-            <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-800">
-              <AlertTriangle size={16} /> Esta OS foi entregue sem registro de pagamento
-            </p>
-            <p className="mb-3 text-xs text-amber-700">
-              Nada entrou no caixa e o estoque pode não ter sido baixado. Registre
-              agora para a conta ficar certa.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <SeletorDeForma forma={forma} onForma={setForma} />
-              <button className="btn-success !py-1.5 text-sm" disabled={registrando} onClick={() => onReceber(parcelasFinais)}>
-                {registrando ? "Registrando..." : `Registrar ${brl(restaCobrar)} no caixa`}
-              </button>
-              <button className="btn-secondary !py-1.5 text-sm" disabled={registrando} onClick={onFiado}>
-                <HandCoins size={15} /> Lançar como fiado
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/*
-          JÁ ESTÁ PAGO — Pix pelo link ou sinal cheio no balcão.
-
-          Sem este bloco, a OS paga aparecia com "Receber R$ 0,00": o botão
-          não fechava nada e o aparelho não tinha como sair pelo sistema.
-          Aqui só se entrega: nenhum dinheiro entra de novo.
-        */}
-        {os.status !== "entregue" && os.status !== "cancelada" && restaCobrar === 0 && jaRecebido > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 p-3 no-print">
-            <CheckCircle2 size={18} className="text-emerald-600" />
-            <span className="min-w-0 flex-1 text-sm text-emerald-800">
-              Já está pago: <b>{brl(jaRecebido)}</b> no caixa. É só entregar.
-            </span>
-            <button className="btn-success !py-1.5 text-sm" disabled={registrando} onClick={onEntregarPago}>
-              {registrando ? "Registrando..." : "Entregar"}
-            </button>
-          </div>
-        )}
-
-        {/* Receber pagamento */}
-        {os.status !== "entregue" && os.status !== "cancelada" && !(restaCobrar === 0 && jaRecebido > 0) && (
-          <div className="rounded-xl bg-emerald-50 p-3 no-print">
-            <div className="mb-2">
-              <BotaoSimularParcelas valor={restaCobrar} descricao={`${os.marca} ${os.modelo}`.trim()} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <DollarSign size={18} className="text-emerald-600" />
-              <span className="text-sm font-semibold text-emerald-800">Receber e entregar:</span>
-              {!dividido && <SeletorDeForma forma={forma} onForma={setForma} />}
-              {!dividido && parcial && (
-                <InputNumero dinheiro
-                  className="input !w-28 !py-1.5 text-sm"
-                  min={0}
-                  value={valorParcial}
-                  onChange={setValorParcial}
-                />
-              )}
-              {conta.situacao !== "parcial" && (
-                <button
-                  className="btn-success !py-1.5 text-sm"
-                  disabled={registrando}
-                  onClick={() => onReceber(parcelasFinais)}
-                >
-                  {registrando ? "Registrando..." : `Receber ${brl(conta.agora || restaCobrar)}`}
-                </button>
-              )}
-              <button className="btn-secondary !py-1.5 text-sm" disabled={registrando} onClick={onFiado} title="Entregar e deixar para pagar depois">
-                <HandCoins size={15} /> Fiado
-              </button>
-            </div>
-
-            {/* Já entrou dinheiro antes: o botão acima cobra só o que falta. */}
-            {jaRecebido > 0 && (
-              <p className="mt-2 text-xs text-emerald-800">
-                Já recebido nesta OS: <b>{brl(jaRecebido)}</b> de {brl(aCobrar)}.
-              </p>
-            )}
-
-            {/*
-              O CLIENTE PAGOU MENOS DO QUE A CONTA.
-
-              Antes o sistema respondia "Faltam R$ 500 para fechar a venda" e
-              acabava ali — e o atendente resolvia por fora, no caderno, que é
-              onde o valor some.
-
-              As duas saídas não são a mesma coisa, e a diferença é o
-              APARELHO: no fiado ele sai hoje e vira dívida em A Receber; no
-              sinal ele fica na loja. Por isso são dois botões e não um
-              seletor: cada um diz o que acontece com o aparelho.
-            */}
-            {conta.situacao === "parcial" && (
-              <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5">
-                <p className="text-sm font-semibold text-amber-900">
-                  Faltam {brl(conta.falta)}. O que fazer com o resto?
-                </p>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {(Object.keys(DESTINO_META) as DestinoDoResto[]).map((k) => (
-                    <button
-                      key={k}
-                      className="rounded-lg border border-amber-300 bg-white p-2 text-left transition hover:bg-amber-100 disabled:opacity-60"
-                      disabled={registrando}
-                      onClick={() => onReceber(parcelasFinais, k)}
-                    >
-                      <span className="block text-sm font-semibold text-slate-800">
-                        {DESTINO_META[k].label}
-                      </span>
-                      <span className="block text-xs text-slate-500">
-                        {DESTINO_META[k].explicacao}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/*
-              Conserto de R$ 800 pago metade no cartão e metade em espécie é
-              comum na bancada. Numa forma só, a gaveta acusava falta de
-              R$ 400 e a maquininha, sobra de R$ 400 — todo dia, sem origem.
-            */}
-            {!dividido ? (
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  className="btn-ghost !py-1 text-xs"
-                  onClick={() => {
-                    setDividido(true);
-                    setParcelas([{ forma, valor: restaCobrar }]);
-                  }}
-                >
-                  <Plus size={13} /> Dividir entre formas de pagamento
-                </button>
-                <button
-                  className="btn-ghost !py-1 text-xs"
-                  onClick={() => {
-                    const ligando = !parcial;
-                    setParcial(ligando);
-                    // Nasce no valor cheio: quem abriu vai BAIXAR o número, e
-                    // começar em branco faria o botão sumir até digitar algo.
-                    setValorParcial(ligando ? restaCobrar : undefined);
-                  }}
-                >
-                  <HandCoins size={13} /> {parcial ? "Pagou tudo" : "Recebeu só uma parte?"}
-                </button>
-              </div>
-            ) : (
-              <div className="mt-2 space-y-2">
-                {parcelas.map((pc, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <SeletorDeForma
-                      forma={pc.forma}
-                      onForma={(f) =>
-                        setParcelas((v) => v.map((x, n) => (n === i ? { ...x, forma: f } : x)))
-                      }
-                    />
-                    <InputNumero
-                      className="input !w-28 !py-1.5 text-sm"
-                      min={0}
-                      value={pc.valor}
-                      onChange={(v) =>
-                        setParcelas((x) => x.map((y, n) => (n === i ? { ...y, valor: v ?? 0 } : y)))
-                      }
-                    />
-                    <button
-                      className="btn-ghost !p-2 text-red-500"
-                      onClick={() => setParcelas((v) => v.filter((_, n) => n !== i))}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className={falta > 0 ? "font-bold text-amber-700" : "text-slate-500"}>
-                    {falta > 0 ? `Faltam ${brl(falta)}` : "Fechou certo"}
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      className="btn-ghost !py-1 text-xs"
-                      onClick={() =>
-                        setParcelas((v) => [
-                          ...v,
-                          {
-                            // A linha nova nasce numa forma que ainda não está
-                            // na lista: nascendo sempre em dinheiro, o toque
-                            // não servia para nada e `consolidar` juntava as
-                            // duas de volta num lançamento só.
-                            forma:
-                              FORMAS_DE_COMPRA.find((x) => !v.some((y) => y.forma === x.k))?.k ||
-                              "dinheiro",
-                            valor: falta,
-                          },
-                        ])
-                      }
-                    >
-                      <Plus size={13} /> Forma
-                    </button>
-                    <button
-                      className="btn-ghost !py-1 text-xs"
-                      onClick={() => {
-                        setDividido(false);
-                        setParcelas([]);
-                      }}
-                    >
-                      Uma forma só
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {!dinheiroEmCima && blocoDinheiro}
       </div>
     </Modal>
   );
@@ -3029,6 +3136,33 @@ const ClienteSelect: React.FC<{
   const sel = clientes.find((c) => c.id === value);
   const [q, setQ] = useState(sel?.nome || "");
   const [open, setOpen] = useState(false);
+  const { saveCliente } = useApp();
+  /*
+   * Cliente novo obrigava a sair da OS, cadastrar e voltar, com ele em pé na
+   * frente. O id nasce aqui, uma vez: gravação que falhou e foi repetida
+   * grava por cima, e não vira cadastro em dobro.
+   */
+  const [novo, setNovo] = useState<{ id: string; nome: string; telefone: string } | null>(null);
+  const [gravando, setGravando] = useState(false);
+  const cadastrar = async () => {
+    if (!novo || gravando) return;
+    if (!novo.nome.trim()) return aviso.alerta("Escreva o nome do cliente.");
+    setGravando(true);
+    try {
+      await saveCliente({
+        id: novo.id,
+        nome: novo.nome.trim(),
+        telefone: novo.telefone.trim(),
+        criadoEm: nowISO(),
+      } as Cliente);
+      onChange(novo.id);
+      setNovo(null);
+    } catch (e) {
+      aviso.erro("Não foi possível cadastrar o cliente:\n\n" + (e instanceof Error ? e.message : String(e)));
+    } finally {
+      setGravando(false);
+    }
+  };
   useEffect(() => {
     setQ(clientes.find((c) => c.id === value)?.nome || "");
   }, [value, clientes]);
@@ -3047,11 +3181,42 @@ const ClienteSelect: React.FC<{
       );
     })
     .slice(0, 8);
+  if (novo)
+    return (
+      <div className="space-y-3 rounded-md border border-linha bg-papel p-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            className="input"
+            aria-label="Nome do cliente novo"
+            placeholder="Nome"
+            autoFocus={!novo.nome}
+            value={novo.nome}
+            onChange={(e) => setNovo({ ...novo, nome: e.target.value })}
+          />
+          <input
+            className="input"
+            aria-label="WhatsApp do cliente novo"
+            placeholder="WhatsApp com DDD"
+            inputMode="tel"
+            autoFocus={!!novo.nome}
+            value={novo.telefone}
+            onChange={(e) => setNovo({ ...novo, telefone: e.target.value })}
+          />
+        </div>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-secondary" onClick={() => setNovo(null)}>Voltar para a busca</button>
+          <button type="button" className="btn bg-tinta text-cartao" disabled={gravando} onClick={cadastrar}>
+            {gravando ? "Gravando..." : "Cadastrar"}
+          </button>
+        </div>
+      </div>
+    );
   return (
-    <div className="relative">
+    <div>
       <input
-        className="input"
-        placeholder="Digite o nome do cliente..."
+        className="input min-h-[3rem]"
+        aria-label="Cliente da OS"
+        placeholder="Nome, telefone ou CPF"
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -3061,8 +3226,10 @@ const ClienteSelect: React.FC<{
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
-      {open && filtro.length > 0 && (
-        <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg bg-white shadow-lg ring-1 ring-slate-200">
+      {/* Na página, e não flutuando: solta sobre a janela, a lista era cortada
+          pela borda no celular. */}
+      {open && (
+        <div className="mt-1 overflow-hidden rounded-md border border-linha bg-cartao">
           {filtro.map((c) => (
             <button
               key={c.id}
@@ -3080,6 +3247,20 @@ const ClienteSelect: React.FC<{
               )}
             </button>
           ))}
+          {q.trim() !== "" && !value && (
+            <button
+              type="button"
+              className="block min-h-[3rem] w-full border-t border-linha px-3 py-2 text-left font-semibold text-tinta hover:bg-concreto"
+              onMouseDown={() => {
+                // Quem procurou pelo telefone já digitou o telefone.
+                const numero = !/[a-z]/i.test(q);
+                setNovo({ id: uid(), nome: numero ? "" : q.trim(), telefone: numero ? q.trim() : "" });
+                setOpen(false);
+              }}
+            >
+              Cadastrar cliente novo: {q.trim()}
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -44,9 +44,9 @@ essa baixa.
 
 ## 4. Ordem de serviço
 
-- [ ] Abrir em 3 passos
-- [ ] Um botão principal por situação
-- [ ] Lista por urgência
+- [x] Abrir em 3 passos
+- [x] Um botão principal por situação
+- [x] Lista por urgência
 
 ## Parado de propósito
 

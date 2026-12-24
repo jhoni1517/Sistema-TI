@@ -94,7 +94,8 @@ describe("as telas usam a regra, e não o arranjo escrito à mão", () => {
     const fonte = semComentarios(ler(tela));
 
     it(`${tela} usa linha-card na linha de lista`, () => {
-      expect(fonte).toContain("linha-card");
+      // A OS virou grade (.lista-os): coluna de grade não encolhe até sumir.
+      expect(fonte).toMatch(/linha-card|lista-os/);
     });
 
     it(`${tela} não escreve o arranjo que quebra`, () => {
