@@ -96,6 +96,7 @@ export const FechamentoCego: React.FC<{
           <label key={f} className="label block">
             {f === "dinheiro" ? "Dinheiro em papel na gaveta (com o troco)" : `${nomeDaForma(f)} (total da maquininha ou do extrato)`}
             <InputNumero
+                dinheiro
               className="input valor text-lg"
               min={0}
               placeholder="0,00"

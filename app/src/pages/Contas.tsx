@@ -28,6 +28,8 @@ import {
   CreditCard,
   Search,
 } from "lucide-react";
+import { caixaPara } from "../components/CaixaFechado";
+import { idDoPagamento } from "../lib/tentativa";
 import { aviso } from "../components/Aviso";
 import { Modal, Field, SectionTitle, EmptyState, InputNumero } from "../components/ui";
 import { useApp } from "../store/AppStore";
@@ -107,7 +109,6 @@ export const Contas: React.FC = () => {
     movimentos,
     ordens,
     fornecedores,
-    sessoes,
     config,
     saveConta,
     removeConta,
@@ -294,7 +295,10 @@ export const Contas: React.FC = () => {
     // Dois cliques = a mesma conta paga duas vezes: o dinheiro sai do caixa
     // em dobro e a recorrente pula dois meses de uma vez.
     if (pagandoAgora) return;
+    const caixa = await caixaPara(ehReceber(pagando) ? "entrada" : "saida", formaPg);
+    if (!caixa.ok) return;
     setPagandoAgora(true);
+    let lancou = false;
     try {
       const atualizada = pagarConta(pagando, { valor: valorPg, formaPagamento: formaPg });
 
@@ -305,7 +309,6 @@ export const Contas: React.FC = () => {
        * nunca entra. O mês fecha com lucro maior do que foi, e ninguém
        * procura por lucro inflado.
        */
-      const sessaoAberta = sessoes.find((s) => !s.fechadoEm);
       /*
        * O LADO DO LANÇAMENTO VEM DO TIPO DA CONTA.
        *
@@ -320,7 +323,7 @@ export const Contas: React.FC = () => {
        */
       const recebendo = ehReceber(pagando);
       await saveMovimento({
-        id: uid(),
+        id: idDoPagamento(pagando.id, (pagando.pagamentos || []).length, valorPg),
         tipo: recebendo ? "entrada" : "saida",
         categoria: pagando.categoria || (recebendo ? "Receita fixa" : "Despesa"),
         descricao:
@@ -330,7 +333,7 @@ export const Contas: React.FC = () => {
           (valorPg < saldoDaConta(pagando) ? " - parcial" : ""),
         valor: valorPg,
         formaPagamento: formaPg,
-        sessaoId: sessaoAberta?.id,
+        sessaoId: caixa.sessaoId,
         compraEstoque: !recebendo && pagando.compraEstoque === true,
         // Sem levar a marca junto, o lançamento no caixa vira despesa nova
         // e o mês conta o cartão duas vezes.
@@ -338,6 +341,7 @@ export const Contas: React.FC = () => {
         data: nowISO(),
       });
 
+      lancou = true;
       await saveConta(atualizada);
 
       setPagando(null);
@@ -359,7 +363,13 @@ export const Contas: React.FC = () => {
             : `${recebendo ? "Recebido" : "Pago"} e lançado no caixa. Próximo: ${formatDate(atualizada.vencimento)}.`
       );
     } catch (e) {
-      aviso.erro(e instanceof Error ? e.message : String(e));
+      aviso.erro(
+        (e instanceof Error ? e.message : String(e)) +
+          (lancou
+            ? `\n\nOs ${brl(valorPg)} JÁ estão no caixa, falta dar baixa aqui. ` +
+              "Repita com o mesmo valor: não lança duas vezes."
+            : "")
+      );
     } finally {
       setPagandoAgora(false);
     }
@@ -880,7 +890,7 @@ export const Contas: React.FC = () => {
               Quem quer cadastrar o que entra vai em "Renda fixa", no menu.
             */}
             <Field label="Valor (R$) *">
-              <InputNumero
+              <InputNumero dinheiro
                 className="input"
                 value={editando.valor}
                 onChange={(v) => setEditando({ ...editando, valor: (v ?? 0) })}
@@ -1020,7 +1030,7 @@ export const Contas: React.FC = () => {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Valor pago (R$)">
-                <InputNumero
+                <InputNumero dinheiro
                   className="input"
                   value={valorPg}
                   onChange={(v) => setValorPg((v ?? 0))}
@@ -1139,7 +1149,7 @@ export const Contas: React.FC = () => {
             </Field>
 
             <Field label={META_META[editMeta.tipo].dinheiro ? "Valor alvo (R$) *" : "Quantidade *"}>
-              <InputNumero
+              <InputNumero dinheiro
                 className="input"
                 value={editMeta.alvo}
                 onChange={(v) => setEditMeta({ ...editMeta, alvo: (v ?? 0) })}

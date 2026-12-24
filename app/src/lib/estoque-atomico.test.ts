@@ -152,14 +152,16 @@ describe("a função do banco", () => {
 describe("o caminho da venda", () => {
   const pdv = readFileSync(resolve(__dirname, "..", "pages", "PDV.tsx"), "utf8");
   const store = readFileSync(resolve(__dirname, "..", "store", "AppStore.tsx"), "utf8");
+  const nuvem = readFileSync(resolve(__dirname, "db.ts"), "utf8");
 
   it("o PDV manda delta, não saldo", () => {
     expect(pdv).toContain("deltasApos(itens, produtos)");
-    expect(pdv).toContain("moverEstoque(produto, delta)");
+    expect(pdv).toContain("moverTodos(moverEstoque, deltasApos(itens, produtos))");
   });
 
   it("o store chama a função do banco", () => {
-    expect(store).toMatch(/rpc\("mover_estoque"/);
+    expect(store).toMatch(/moverEstoqueNaNuvem\(produto\.id, delta\)/);
+    expect(nuvem).toMatch(/rpc\("mover_estoque"/);
   });
 
   it("e tem caminho de reserva se a função não existir", () => {
@@ -169,6 +171,6 @@ describe("o caminho da venda", () => {
 
   /** Dinheiro primeiro: o estoque desce depois do movimento e da venda. */
   it("o estoque desce depois do dinheiro", () => {
-    expect(pdv.indexOf("saveMovimento(")).toBeLessThan(pdv.indexOf("moverEstoque(produto, delta)"));
+    expect(pdv.indexOf("saveMovimento(")).toBeLessThan(pdv.indexOf("moverTodos(moverEstoque"));
   });
 });

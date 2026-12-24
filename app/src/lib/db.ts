@@ -318,12 +318,32 @@ function traduzirErroLeitura(table: string, error: { message?: string; code?: st
 }
 
 // ---------- API pública ----------
+/** O teto de linhas por resposta do Supabase */
+const PAGINA = 1000;
+
 async function getAll<T extends WithId>(table: TableName): Promise<T[]> {
   if (demo) return (demo.get(table) || []).map((l) => ({ ...l })) as T[];
   if (supabaseEnabled && supabase) {
-    const { data, error } = await supabase.from(table).select("*");
-    if (error) throw traduzirErroLeitura(table, error);
-    return decifrarLinhas(table, (data as T[]) || []);
+    /*
+     * De mil em mil, até acabar.
+     *
+     * O Supabase corta toda resposta em mil linhas e não avisa. Uma loja com
+     * mais de mil lançamentos lia só um pedaço: o total do mês diminuía
+     * sozinho, OS antiga sumia da busca e o número da próxima podia repetir.
+     * A ordem por id é o que garante que uma página continua a outra.
+     */
+    const linhas: T[] = [];
+    for (let de = 0; ; de += PAGINA) {
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .order("id")
+        .range(de, de + PAGINA - 1);
+      if (error) throw traduzirErroLeitura(table, error);
+      linhas.push(...((data as T[]) || []));
+      if (!data || data.length < PAGINA) break;
+    }
+    return decifrarLinhas(table, linhas);
   }
   return localBackend.list<T>(table);
 }
@@ -592,9 +612,18 @@ export const db = {
         const todos = await getAll<RegistroAuditoria>("auditoria");
         return desde ? todos.filter((r) => (r.criadoEm || "") >= desde) : todos;
       }
-      const { data, error } = await supabase.from("auditoria").select("*").gte("criadoEm", desde);
-      if (error) throw traduzirErroLeitura("auditoria", error);
-      return (data as RegistroAuditoria[]) || [];
+      const linhas: RegistroAuditoria[] = [];
+      for (let de = 0; ; de += PAGINA) {
+        const { data, error } = await supabase
+          .from("auditoria")
+          .select("*")
+          .gte("criadoEm", desde)
+          .order("id")
+          .range(de, de + PAGINA - 1);
+        if (error) throw traduzirErroLeitura("auditoria", error);
+        linhas.push(...((data as RegistroAuditoria[]) || []));
+        if (!data || data.length < PAGINA) return linhas;
+      }
     },
     registrar: async (r: RegistroAuditoria): Promise<void> => {
       if (demo) {
@@ -827,12 +856,73 @@ export const db = {
  * Devolve o que aconteceu para a tela poder avisar — descarregar em silêncio
  * seria repetir o erro que a fila veio consertar.
  */
+/** Nome na fila de um movimento de estoque: não é tabela, é a função do banco */
+const FILA_ESTOQUE = "mover_estoque";
+
+/**
+ * Soma ou tira do estoque, no banco. Devolve o saldo novo.
+ *
+ * Sem internet, entra na fila como a venda já entrava. Antes só a venda
+ * entrava: o estoque dava erro, a tela dizia que a venda não fechou, e a
+ * pessoa vendia de novo.
+ *
+ * Devolve `null` quando ficou na fila, e `undefined` quando a função ainda
+ * não existe no banco.
+ */
+export async function moverEstoqueNaNuvem(
+  produtoId: string,
+  delta: number
+): Promise<number | null | undefined> {
+  if (!supabase) return undefined;
+  escritas++;
+  const { data, error } = await supabase.rpc("mover_estoque", { p_produto: produtoId, p_qtd: delta });
+  if (!error) return typeof data === "number" ? data : null;
+  if (semFuncaoDeEstoque(error.message)) return undefined;
+  const erro = new Error(error.message);
+  if (!ehFalhaDeRede(erro)) throw erro;
+  // Um id por movimento: a fila troca linha de mesmo id, e duas vendas do
+  // mesmo produto sem internet são duas baixas.
+  enfileirar(FILA_ESTOQUE, { id: crypto.randomUUID(), p_produto: produtoId, p_qtd: delta });
+  return null;
+}
+
+const semFuncaoDeEstoque = (msg?: string): boolean =>
+  /function .*mover_estoque|does not exist|schema cache/i.test(msg || "");
+
+/**
+ * O maior número já usado, perguntado ao banco na hora de numerar.
+ *
+ * A lista da tela é de quando a página abriu: o outro aparelho pode ter
+ * vendido depois disso. Sem resposta em dois segundos e meio devolve zero e
+ * vale a lista da tela, porque a fila do balcão não espera o 4G.
+ */
+export async function maiorNumeroNaNuvem(tabela: "vendas" | "ordens"): Promise<number> {
+  if (demo || !supabaseEnabled || !supabase) return 0;
+  const pergunta = supabase
+    .from(tabela)
+    .select("numero")
+    .order("numero", { ascending: false })
+    .limit(1)
+    .then(({ data }) => Number((data as { numero?: number }[] | null)?.[0]?.numero) || 0);
+  const relogio = new Promise<number>((r) => setTimeout(() => r(0), 2500));
+  try {
+    return await Promise.race([pergunta, relogio]);
+  } catch {
+    return 0;
+  }
+}
+
 export async function sincronizarPendentes() {
   // A fila é da loja real deste aparelho: descarregar sem a sessão dela
   // só geraria recusa e tiraria da fila venda que ainda vai subir.
   if (demo) return { gravados: 0, restantes: 0, recusados: [] };
   return descarregar(async (tabela, linha) => {
     if (!supabaseEnabled || !supabase) throw new Error("Nuvem desligada");
+    if (tabela === FILA_ESTOQUE) {
+      const { error } = await supabase.rpc("mover_estoque", { p_produto: linha.p_produto, p_qtd: linha.p_qtd });
+      if (error) throw traduzirErroGravacao(error);
+      return;
+    }
     const { error } = await supabase.from(tabela).upsert(linha);
     if (error) throw traduzirErroGravacao(error);
   });

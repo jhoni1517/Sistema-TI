@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from "react";
+import { caixaPara } from "../components/CaixaFechado";
+import { idDoPagamento } from "../lib/tentativa";
 import { aviso } from "../components/Aviso";
 import {
   Plus,
@@ -21,10 +23,11 @@ import {
   fiadosParaCobrar,
   totalParaCobrar,
   FIADO_META,
+  CATEGORIA_FIADO,
+  custoDoFiado,
   DIAS_PARA_COBRAR_SEM_VENCIMENTO,
 } from "../lib/fiado";
 import { aoApagarFiado, textoDaConfirmacao } from "../lib/exclusao";
-import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
 import type { Fiado, FormaPagamento } from "../lib/types";
 
 export const AReceber: React.FC = () => {
@@ -32,7 +35,8 @@ export const AReceber: React.FC = () => {
     fiados,
     clientes,
     config,
-    sessoes,
+    ordens,
+    movimentos,
     saveFiado,
     removeFiado,
     saveMovimento,
@@ -141,7 +145,10 @@ export const AReceber: React.FC = () => {
     const valorReal = centavos(Math.min(valor, saldo));
     if (valorReal <= 0) return aviso.alerta("Informe o valor recebido.");
     if (recebendo) return; // clique duplo no balcão acontece o tempo todo
+    const caixa = await caixaPara("entrada", forma);
+    if (!caixa.ok) return;
     setRecebendo(true);
+    let dinheiroEntrou = false;
 
     try {
       /*
@@ -153,18 +160,24 @@ export const AReceber: React.FC = () => {
        * vez. Na ordem certa sobra uma entrada sem baixa, que aparece na
        * conferência e se conserta olhando o A Receber.
        */
+      const id = idDoPagamento(f.id, f.pagamentos.length, valorReal);
       await saveMovimento({
-        id: uid(),
+        id,
         tipo: "entrada",
-        categoria: "Fiado",
+        categoria: CATEGORIA_FIADO,
         descricao: `Recebimento fiado - ${nomeCliente(f.clienteId)}`,
         valor: valorReal,
         formaPagamento: forma,
         data: nowISO(),
         // Sem a sessão, dinheiro de fiado recebido no balcão não entrava no
         // fechamento: a gaveta acusava sobra todo dia, sem origem.
-        sessaoId: achaSessaoAberta(sessoes)?.id,
+        sessaoId: caixa.sessaoId,
+        // Liga o dinheiro à OS e traz junto o custo das peças: sem isto o
+        // conserto fiado aparecia no mês como lucro puro.
+        osId: f.osId,
+        custoRelacionado: custoDoFiado(f, ordens, movimentos, id),
       });
+      dinheiroEntrou = true;
 
       const atualizado: Fiado = {
         ...f,
@@ -183,7 +196,12 @@ export const AReceber: React.FC = () => {
       // Erro engolido aqui é dívida que some sem dinheiro entrar.
       aviso.erro(
         "Não foi possível registrar o recebimento:\n\n" +
-          (e instanceof Error ? e.message : String(e))
+          (e instanceof Error ? e.message : String(e)) +
+          "\n\n" +
+          (dinheiroEntrou
+            ? `Os ${brl(valorReal)} JÁ estão no caixa, falta dar baixa na dívida. ` +
+              "Receba de novo com o mesmo valor: não lança duas vezes."
+            : "Nada foi alterado. Tente de novo.")
       );
     } finally {
       setRecebendo(false);
@@ -359,7 +377,7 @@ export const AReceber: React.FC = () => {
             </Field>
             <div className="grid grid-cols-2 gap-4">
               <Field label="Valor (R$) *">
-                <InputNumero value={novo.valor} onChange={(v) => setNovo({ ...novo, valor: v ?? 0 })} />
+                <InputNumero dinheiro value={novo.valor} onChange={(v) => setNovo({ ...novo, valor: v ?? 0 })} />
               </Field>
               <Field label="Vencimento">
                 <input type="date" className="input" value={novo.vencimento} onChange={(e) => setNovo({ ...novo, vencimento: e.target.value })} />
@@ -408,7 +426,7 @@ const ReceberModal: React.FC<{
         </div>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Valor a receber">
-            <InputNumero autoFocus value={valor} onChange={(v) => setValor(v ?? 0)} />
+            <InputNumero dinheiro autoFocus value={valor} onChange={(v) => setValor(v ?? 0)} />
           </Field>
           <Field label="Forma">
             <select className="input" value={forma} onChange={(e) => setForma(e.target.value as FormaPagamento)}>

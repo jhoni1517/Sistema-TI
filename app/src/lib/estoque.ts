@@ -245,3 +245,36 @@ export function deltasApos(
   }
   return saida;
 }
+
+/**
+ * Mexe em cada produto e devolve o nome dos que NÃO mexeram.
+ *
+ * Quando isto roda o dinheiro já entrou e a venda já está gravada. Deixar o
+ * erro subir fazia a tela dizer "não foi possível fechar a venda" para uma
+ * venda fechada, e quem lê isso vende de novo. E parava no primeiro erro: os
+ * produtos seguintes ficavam sem baixa sem ninguém dizer quais.
+ */
+export async function moverTodos(
+  mover: (p: Produto, delta: number) => Promise<void>,
+  deltas: { produto: Produto; delta: number }[]
+): Promise<{ nome: string; delta: number; erro: string }[]> {
+  const falhas: { nome: string; delta: number; erro: string }[] = [];
+  for (const { produto, delta } of deltas) {
+    try {
+      await mover(produto, delta);
+    } catch (e) {
+      falhas.push({ nome: produto.nome, delta, erro: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return falhas;
+}
+
+/** O aviso do que ficou sem mexer no estoque. Vazio = mexeu em tudo. */
+export const avisoDeEstoqueParado = (
+  falhas: { nome: string; delta: number; erro: string }[]
+): string =>
+  falhas.length === 0
+    ? ""
+    : "O dinheiro está certo, não lance de novo. Faltou mexer no estoque:\n\n" +
+      falhas.map((f) => `- ${f.nome}: ${f.delta > 0 ? "somar" : "tirar"} ${Math.abs(f.delta)}`).join("\n") +
+      `\n\nAcerte em Estoque.\n\n${falhas[0].erro}`;

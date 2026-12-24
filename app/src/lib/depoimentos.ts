@@ -1,3 +1,4 @@
+import { diaLocal } from "./format";
 import { txt } from "./format";
 import { somarDiasISO } from "./orcamento-online";
 import type { Avaliacao } from "./types";
@@ -51,7 +52,7 @@ export function npsPorMes(avs: Pick<Avaliacao, "nota" | "criadoEm">[], hoje: str
   for (let i = meses - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(a, m - 1 - i, 1));
     const mes = d.toISOString().slice(0, 7);
-    const notas = avs.filter((x) => txt(x.criadoEm).slice(0, 7) === mes).map((x) => x.nota);
+    const notas = avs.filter((x) => diaLocal(x.criadoEm).slice(0, 7) === mes).map((x) => x.nota);
     const r = nps(notas);
     saida.push({ mes, nps: r.nps, total: r.total, media: r.total ? Math.round((notas.reduce((s, n) => s + n, 0) / r.total) * 10) / 10 : null });
   }
@@ -65,7 +66,7 @@ export function npsPorMes(avs: Pick<Avaliacao, "nota" | "criadoEm">[], hoje: str
 export function insatisfeitosPendentes<A extends Pick<Avaliacao, "nota" | "resolvido" | "criadoEm">>(avs: A[], hoje: string): A[] {
   const limite = somarDiasISO(hoje, -60);
   return avs
-    .filter((x) => !ehPromotora(x.nota) && !x.resolvido && txt(x.criadoEm).slice(0, 10) >= limite)
+    .filter((x) => !ehPromotora(x.nota) && !x.resolvido && diaLocal(x.criadoEm) >= limite)
     .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
 }
 

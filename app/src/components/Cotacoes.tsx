@@ -12,6 +12,7 @@ import {
   ShoppingCart,
   FileQuestion,
 } from "lucide-react";
+import { caixaPara } from "./CaixaFechado";
 import { aviso } from "./Aviso";
 import { Modal, Field, EmptyState, InputNumero } from "./ui";
 import { useApp } from "../store/AppStore";
@@ -78,7 +79,6 @@ export const Cotacoes: React.FC<{
     precos,
     fornecedores,
     produtos,
-    sessoes,
     config,
     saveCotacao,
     removeCotacao,
@@ -228,6 +228,8 @@ export const Cotacoes: React.FC<{
       0
     );
 
+    const caixa = await caixaPara("saida", formaCompra);
+    if (!caixa.ok) return;
     setProcessando(true);
     try {
       /*
@@ -240,9 +242,9 @@ export const Cotacoes: React.FC<{
        * Amarra à sessão de caixa aberta: sem isto o dinheiro sai do caixa
        * mas não aparece no fechamento do dia, e a conta nunca bate.
        */
-      const sessaoAberta = sessoes.find((s) => !s.fechadoEm);
       await saveMovimento({
-        id: uid(),
+        // A cotação é comprada uma vez só: tentar de novo não paga em dobro.
+        id: `compra-${c.id}`,
         tipo: "saida",
         valor: total,
         descricao: `Compra de peças — ${nomeForn(c.fornecedorId)}`,
@@ -253,7 +255,7 @@ export const Cotacoes: React.FC<{
          * FALTA do valor da compra. Ver `emEspecie` em lib/caixa.ts.
          */
         formaPagamento: formaCompra,
-        sessaoId: sessaoAberta?.id,
+        sessaoId: caixa.sessaoId,
         // Reposição de estoque: sai do caixa, mas não é despesa do resultado
         compraEstoque: true,
         // Sem custoRelacionado aqui: ele existe para marcar o custo embutido

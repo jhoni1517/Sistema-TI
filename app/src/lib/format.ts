@@ -104,9 +104,31 @@ export const formatDateTime = (iso?: string): string => {
   });
 };
 
-export const monthKey = (iso?: string | null): string => txt(iso).slice(0, 7); // YYYY-MM
+/**
+ * O dia do CALENDÁRIO DA LOJA em que uma coisa aconteceu.
+ *
+ * Todo lançamento é gravado em UTC, e cortar os dez primeiros caracteres
+ * devolvia o dia de Greenwich: das 21h em diante a venda de hoje já contava
+ * como de amanhã. O "hoje" do Painel zerava com a loja aberta, e a venda das
+ * 22h do dia 31 caía no mês seguinte. `hojeISO` já tinha sido consertado; o
+ * outro lado da comparação, não.
+ *
+ * Data pura (AAAA-MM-DD) passa intacta: vencimento e aniversário não têm
+ * hora, e deslocar o fuso ali devolveria o dia anterior. Meia-noite cravada
+ * em UTC também: é data pura que ganhou hora no caminho, não um instante.
+ */
+export const diaLocal = (iso?: string | null): string => {
+  const t = txt(iso);
+  if (t.length <= 10 || /T00:00:00(\.0+)?(Z|\+00:00)$/.test(t)) return t.slice(0, 10);
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return t.slice(0, 10);
+  const dois = (v: number) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
+};
 
-export const dayKey = (iso?: string | null): string => txt(iso).slice(0, 10); // YYYY-MM-DD
+export const monthKey = (iso?: string | null): string => diaLocal(iso).slice(0, 7); // YYYY-MM
+
+export const dayKey = (iso?: string | null): string => diaLocal(iso); // YYYY-MM-DD
 
 export const isToday = (iso?: string): boolean => {
   if (!iso) return false;
@@ -227,10 +249,26 @@ export const documentoValido = (v?: string | null): boolean => {
  * "12,50" virava NaN.
  */
 export const paraNumero = (texto: string): number | undefined => {
-  const limpo = txt(texto).replace(/\s/g, "").replace(",", ".");
+  const cru = txt(texto).replace(/\s/g, "");
+  // Com vírgula, ela é a casa decimal e o ponto é milhar: "1.234,50". Sem
+  // vírgula o ponto continua decimal, porque é assim que o peso volta da
+  // tela ("1.234" kg). Em dinheiro, use paraDinheiro.
+  const limpo = cru.includes(",") ? cru.replace(/\./g, "").replace(",", ".") : cru;
   if (limpo === "" || limpo === "-" || limpo === "." || limpo === "-.") return undefined;
   const n = Number(limpo);
   return Number.isFinite(n) ? n : undefined;
+};
+
+/**
+ * Dinheiro digitado -> número.
+ *
+ * Quem conta a gaveta escreve "1.234", e isso virava 1,234: o fechamento
+ * acusava falta de mais de mil reais com o dinheiro na mão. Em dinheiro não
+ * existe terceira casa, então ponto seguido de três dígitos é milhar.
+ */
+export const paraDinheiro = (texto: string): number | undefined => {
+  const cru = txt(texto).replace(/\s|R\$/gi, "");
+  return paraNumero(/^-?\d{1,3}(\.\d{3})+$/.test(cru) ? cru.replace(/\./g, "") : cru);
 };
 
 /** Número -> texto do campo. Undefined e NaN viram campo vazio, não "0". */

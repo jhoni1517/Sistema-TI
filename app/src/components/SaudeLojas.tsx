@@ -1,3 +1,4 @@
+import { hojeISO } from "../lib/contas";
 import React, { useEffect, useMemo, useState } from "react";
 import { HeartPulse, MessageCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { saudeDasLojas, type Loja } from "../lib/assinatura";
@@ -24,7 +25,7 @@ export const SaudeLojas: React.FC<{ lojas: Loja[] }> = ({ lojas }) => {
       .catch(() => setUso(null));
   }, []);
 
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeISO();
   const saude = useMemo(() => (uso ? avaliarLojas(lojas, uso, hoje) : []), [lojas, uso, hoje]);
 
   if (uso === undefined) return <div className="esqueleto mb-5 h-24 w-full" />;
@@ -105,7 +106,7 @@ const fmt = (n: number) => String(n).replace(".", ","); // texto-cru-proposital:
 
 function assinatura(s: SaudeLoja): string {
   if (s.loja.isento) return "isenta";
-  if (s.teste !== null) return (s.loja.venceEm || "").slice(0, 10) < new Date().toISOString().slice(0, 10) ? "teste acabou" : `teste, faltam ${s.teste} d`;
+  if (s.teste !== null) return (s.loja.venceEm || "").slice(0, 10) < hojeISO() ? "teste acabou" : `teste, faltam ${s.teste} d`;
   return { ativa: "em dia", tolerancia: "atrasada", leitura: "só leitura", bloqueada: "bloqueada" }[s.situacao];
 }
 

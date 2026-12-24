@@ -1,3 +1,4 @@
+import { hojeISO } from "../lib/contas";
 import React, { useMemo, useState } from "react";
 import {
   ResponsiveContainer,
@@ -108,7 +109,7 @@ export const Relatorios: React.FC = () => {
     return Object.entries(map).map(([name, value]) => ({ name, value }));
   }, [movimentos]);
 
-  const [mesContador, setMesContador] = useState(() => new Date().toISOString().slice(0, 7));
+  const [mesContador, setMesContador] = useState(() => hojeISO().slice(0, 7));
 
   const exportarContador = () => {
     const { de, ate } = limitesDoMes(mesContador);

@@ -1,4 +1,4 @@
-import { isToday, txt } from "./format";
+import { diaLocal, isToday, txt } from "./format";
 import { normalizar } from "./busca";
 import { receitaBruta, totalDespesas, totalSangrias } from "./calc";
 import type {
@@ -277,7 +277,7 @@ export function filtrarMovimentos(
 
   return movimentos.filter((m) => {
     if (tipo && m.tipo !== tipo) return false;
-    if (dia && txt(m.data).slice(0, 10) !== dia) return false;
+    if (dia && diaLocal(m.data) !== dia) return false;
     if (!termo) return true;
     // Categoria e forma entram na busca porque é assim que a pessoa lembra:
     // "aquela do cartão", "as de energia".
@@ -350,7 +350,7 @@ export interface DiaDeCaixa {
 export function agruparPorDia(movimentos: MovimentoCaixa[]): DiaDeCaixa[] {
   const porDia = new Map<string, MovimentoCaixa[]>();
   for (const m of movimentos) {
-    const dia = txt(m.data).slice(0, 10);
+    const dia = diaLocal(m.data);
     if (!dia) continue; // sem data não dá para agrupar, e inventar um dia é pior
     if (!porDia.has(dia)) porDia.set(dia, []);
     porDia.get(dia)!.push(m);
@@ -427,8 +427,7 @@ function diaQueExiste(iso: string): boolean {
  *
  * 1. HOJE fica com a HORA de agora. É o caso de 99% dos lançamentos, e a
  *    hora é o que põe o movimento na ordem certa do dia.
- * 2. Dia passado fica com meio-dia UTC. Não é enfeite: `soData` corta os dez
- *    primeiros caracteres, e um horário de madrugada somado a fuso negativo
+ * 2. Dia passado fica com meio-dia UTC. Não é enfeite: um horário de madrugada somado a fuso negativo
  *    escorrega o lançamento para o dia anterior — o mesmo erro de data que
  *    já custou uma tarde nesta base.
  *
@@ -436,17 +435,40 @@ function diaQueExiste(iso: string): boolean {
  * some do fechamento de hoje e aparece num dia que ainda não existe.
  */
 export function carimboDoLancamento(dia: string, agora = new Date()): string {
-  const hoje = agora.toISOString().slice(0, 10);
+  const hoje = diaLocal(agora.toISOString());
   const escolhido = String(dia || "").slice(0, 10);
   if (!diaQueExiste(escolhido) || escolhido === hoje) return agora.toISOString();
   return `${escolhido}T12:00:00.000Z`;
 }
 
+/**
+ * Em qual caixa entra um lançamento com esta data.
+ *
+ * O lançamento da semana passada entrava na gaveta de HOJE: o papel saiu
+ * naquele dia, e o fechamento de hoje acusava uma diferença que não existe.
+ * Só pertence ao caixa aberto o que aconteceu depois de ele abrir. Caixa que
+ * ficou aberto de um dia para o outro continua recebendo os dois dias.
+ */
+export const sessaoDoLancamento = (dia: string, aberta: SessaoCaixa | null): string | undefined =>
+  aberta && dia >= diaLocal(aberta.abertoEm) ? aberta.id : undefined;
+
+/**
+ * Este lançamento precisa de caixa aberto?
+ *
+ * Com o caixa fechado o dinheiro entrava sem sessão nenhuma: ficava fora de
+ * TODO fechamento, e a gaveta do dia seguinte sobrava sem origem. Toda
+ * entrada passa pelo caixa, porque o fechamento confere também cartão e Pix.
+ * Na saída, só o papel: pagar boleto pelo Pix às dez da noite não mexe na
+ * gaveta de ninguém.
+ */
+export const precisaDeCaixaAberto = (tipo: TipoMovimento, forma?: string): boolean =>
+  tipo === "entrada" || tipo === "sangria" || ehEspecie(forma);
+
 /** Vazio = pode lançar. O futuro é o único recusado. */
 export function problemaNaDataDoLancamento(dia: string, agora = new Date()): string {
   const escolhido = String(dia || "").slice(0, 10);
   if (!diaQueExiste(escolhido)) return "Escolha uma data válida.";
-  if (escolhido > agora.toISOString().slice(0, 10)) {
+  if (escolhido > diaLocal(agora.toISOString())) {
     return (
       "A data está no futuro. O lançamento sumiria do fechamento de hoje e " +
       "apareceria num dia que ainda não aconteceu."
@@ -566,7 +588,7 @@ export function diferencasPorOperador(sessoes: SessaoCaixa[], movimentos: Movime
   const porSessao = movimentosPorSessao(movimentos);
   const mapa = new Map<string, DiferencasDoOperador>();
   for (const s of sessoes) {
-    if (!s.fechadoEm || txt(s.fechadoEm).slice(0, 7) !== mes) continue;
+    if (!s.fechadoEm || diaLocal(s.fechadoEm).slice(0, 7) !== mes) continue;
     const operador = txt(s.fechadoPor).trim() || "Sem nome";
     const d = mapa.get(operador) || { operador, fechamentos: 0, conferidos: 0, sobra: 0, falta: 0, liquido: 0, comDiferenca: 0 };
     d.fechamentos++;

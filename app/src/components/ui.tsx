@@ -1,7 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { paraNumero, paraTexto, textoDigitado } from "../lib/format";
+import { paraNumero, paraDinheiro, paraTexto, textoDigitado } from "../lib/format";
 
 export const Modal: React.FC<{
   open: boolean;
@@ -131,13 +131,16 @@ export const InputNumero: React.FC<{
   min?: number;
   max?: number;
   onBlur?: () => void;
-}> = ({ value, onChange, className, placeholder, autoFocus, disabled, min, max, onBlur }) => {
+  /** Campo de dinheiro: "1.234" é mil duzentos e trinta e quatro */
+  dinheiro?: boolean;
+}> = ({ value, onChange, className, placeholder, autoFocus, disabled, min, max, onBlur, dinheiro }) => {
+  const ler = dinheiro ? paraDinheiro : paraNumero;
   const [texto, setTexto] = React.useState(() => paraTexto(value ?? undefined));
 
   // Só reescreve o campo quando o valor de fora REALMENTE mudou. Sem esta
   // guarda, digitar "1," seria substituído por "1" a cada tecla.
   React.useEffect(() => {
-    const atual = paraNumero(texto);
+    const atual = ler(texto);
     const vindo = value === null ? undefined : value;
     if (atual !== vindo) setTexto(paraTexto(vindo));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,7 +152,7 @@ export const InputNumero: React.FC<{
     // muda, e 05 e 5 são o mesmo número.
     const limpo = textoDigitado(bruto, texto);
     setTexto(limpo);
-    const n = paraNumero(limpo);
+    const n = ler(limpo);
     if (n === undefined) return onChange(undefined);
     if (min !== undefined && n < min) return onChange(min);
     if (max !== undefined && n > max) return onChange(max);

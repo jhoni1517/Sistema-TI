@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from "react";
+import { hojeISO } from "../lib/contas";
+import React, { useRef, useMemo, useState } from "react";
 import { chegadaDaEntrada, mensagemPecaChegou } from "../lib/pedido-peca";
 import type { OrdemServico, PedidoPeca } from "../lib/types";
 import { ImpactoMargem } from "./ImpactoMargem";
 import { impactoDoCusto, MARGEM_ALVO_PADRAO } from "../lib/margem";
 import { tabelaSegura } from "../lib/tabela-precos";
 import { Truck, Search, Plus, Trash2 } from "lucide-react";
+import { caixaPara } from "./CaixaFechado";
 import { aviso } from "./Aviso";
 import { Modal, Field, InputNumero } from "./ui";
 import { useApp } from "../store/AppStore";
@@ -12,7 +14,6 @@ import { temRecurso } from "../lib/ramos";
 import { comLoteNovo, problemaNoLote } from "../lib/lotes";
 import { uid, nowISO, brl, txt, whatsappLink } from "../lib/format";
 import { normalizar } from "../lib/busca";
-import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
 import {
   totalMercadoria,
   totalDaEntrada,
@@ -39,7 +40,7 @@ import { paraEntrada } from "../lib/leitura-nota";
  * A conta mora em lib/entrada.ts, com teste.
  */
 export const EntradaNota: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { produtos, fornecedores, sessoes, config, ordens, clientes, ramo, saveProduto, saveMovimento, saveOrdem } = useApp();
+  const { produtos, fornecedores, config, ordens, clientes, ramo, saveProduto, saveMovimento, saveOrdem } = useApp();
   // Loja que controla validade: cada item que chega pode trazer o seu lote.
   const usaLote = temRecurso(ramo, "validade");
   const [chegadas, setChegadas] = useState<{ os: OrdemServico; pedido: PedidoPeca }[] | null>(null);
@@ -59,7 +60,11 @@ export const EntradaNota: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [novos, setNovos] = useState<Produto[]>([]);
   const todos = useMemo(() => [...produtos, ...novos], [produtos, novos]);
 
-  const sessao = useMemo(() => achaSessaoAberta(sessoes), [sessoes]);
+  /**
+   * A entrada em andamento. Se der erro no quinto item, apertar de novo não
+   * paga a nota outra vez nem soma de novo os quatro que já subiram.
+   */
+  const tentativa = useRef({ id: uid(), subiram: new Set<string>() });
   // useMemo aqui: "entrada" é recriado a cada render, então o cache nunca
   // valia e as dependências declaradas mentiam sobre o que ele observa.
   const entrada = useMemo(() => ({ itens, frete, desconto }), [itens, frete, desconto]);
@@ -124,6 +129,12 @@ export const EntradaNota: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       return;
     }
 
+    let sessaoId: string | undefined;
+    if (total > 0) {
+      const caixa = await caixaPara("saida", forma);
+      if (!caixa.ok) return;
+      sessaoId = caixa.sessaoId;
+    }
     setGravando(true);
     try {
       /*
@@ -141,7 +152,7 @@ export const EntradaNota: React.FC<{ onClose: () => void }> = ({ onClose }) => {
        */
       if (total > 0) {
         const mov: MovimentoCaixa = {
-          id: uid(),
+          id: tentativa.current.id,
           tipo: "saida",
           categoria: "Compra de peça",
           descricao:
@@ -172,26 +183,33 @@ export const EntradaNota: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             .map((i) => ({ produtoId: i.produtoId, quantidade: Number(i.quantidade), custoUnit: custoRateado(entrada)[i.produtoId] ?? (Number(i.custoUnit) || 0) })),
           fornecedor: fornecedor.trim() || undefined,
           numeroNota: nota.trim() || undefined,
-          sessaoId: sessao?.id,
+          sessaoId,
           data: nowISO(),
         };
         await saveMovimento(mov);
       }
 
       const rateado = custoRateado(entrada);
-      for (const i of itens) {
+      // Um produto por vez, com todas as linhas dele: a mesma peça em duas
+      // linhas entrava uma vez só, e a nota era paga inteira.
+      for (const produtoId of new Set(itens.map((i) => i.produtoId))) {
         // `todos` inclui os produtos novos da leitura por foto: eles nascem
         // aqui, com a quantidade e o custo desta nota.
-        const p = todos.find((x) => x.id === i.produtoId);
-        if (!p || Number(i.quantidade) <= 0) continue;
-        const somado = aplicarEntrada(p, i.quantidade, rateado[i.produtoId] ?? i.custoUnit);
-        // O lote é montado com o produto de ANTES da entrada: é o saldo de
-        // antes que diz quais lotes ainda estão vivos (lib/lotes.ts).
-        await saveProduto(
-          usaLote && i.validade && !problemaNoLote(i.validade, Number(i.quantidade))
-            ? { ...somado, lotes: comLoteNovo(p, i.validade, Number(i.quantidade), nowISO().slice(0, 10)) }
-            : somado
-        );
+        const p = todos.find((x) => x.id === produtoId);
+        const linhas = itens.filter((i) => i.produtoId === produtoId && Number(i.quantidade) > 0);
+        if (!p || linhas.length === 0 || tentativa.current.subiram.has(produtoId)) continue;
+        let novo = p;
+        for (const i of linhas) {
+          const somado = aplicarEntrada(novo, i.quantidade, rateado[produtoId] ?? i.custoUnit);
+          // O lote é montado com o produto de ANTES da linha: é o saldo de
+          // antes que diz quais lotes ainda estão vivos (lib/lotes.ts).
+          novo =
+            usaLote && i.validade && !problemaNoLote(i.validade, Number(i.quantidade))
+              ? { ...somado, lotes: comLoteNovo(novo, i.validade, Number(i.quantidade), hojeISO()) }
+              : somado;
+        }
+        await saveProduto(novo);
+        tentativa.current.subiram.add(produtoId);
       }
 
       // Peça encomendada para OS: reserva para ela e devolve a OS à bancada

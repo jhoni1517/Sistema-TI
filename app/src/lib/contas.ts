@@ -1,4 +1,4 @@
-import { txt } from "./format";
+import { txt, diaLocal } from "./format";
 import { normalizar } from "./busca";
 import {
   RECORRENCIA_META,
@@ -23,7 +23,7 @@ import { receitaBruta, lucroLiquido, despesasOperacionais } from "./calc";
 const n = (v?: number | null): number => Number(v) || 0;
 
 /** Só a data, sem hora — comparar horários faz "vence hoje" virar "atrasada" */
-export const soData = (iso?: string | null): string => txt(iso).slice(0, 10);
+export const soData = (iso?: string | null): string => diaLocal(iso);
 
 /**
  * O dia de HOJE, no relógio de quem está no balcão.

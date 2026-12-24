@@ -10,6 +10,8 @@ import {
   Power,
   TrendingUp,
 } from "lucide-react";
+import { caixaPara } from "../components/CaixaFechado";
+import { idDoPagamento } from "../lib/tentativa";
 import { aviso } from "../components/Aviso";
 import { useApp } from "../store/AppStore";
 import { Modal, Field, EmptyState, SectionTitle, InputNumero } from "../components/ui";
@@ -85,7 +87,7 @@ const FORMAS: { k: FormaPagamento; nome: string }[] = [
 ];
 
 export const Renda: React.FC = () => {
-  const { contas, sessoes, saveConta, removeConta, saveMovimento } = useApp();
+  const { contas, saveConta, removeConta, saveMovimento } = useApp();
   const [editando, setEditando] = useState<ContaPagar | null>(null);
   const [recebendo, setRecebendo] = useState<ContaPagar | null>(null);
   const [valorRec, setValorRec] = useState(0);
@@ -132,7 +134,10 @@ export const Renda: React.FC = () => {
     // Dois toques no balcão viram o mesmo dinheiro entrando duas vezes, e a
     // recorrente pulando dois meses de uma só vez.
     if (gravando) return;
+    const caixa = await caixaPara("entrada", formaRec);
+    if (!caixa.ok) return;
     setGravando(true);
+    let lancou = false;
     try {
       const atualizada = pagarConta(recebendo, { valor: valorRec, formaPagamento: formaRec });
 
@@ -146,9 +151,8 @@ export const Renda: React.FC = () => {
        * fecharia com menos do que entrou, e ninguém procura por dinheiro que
        * o sistema esqueceu.
        */
-      const sessaoAberta = sessoes.find((s) => !s.fechadoEm);
       await saveMovimento({
-        id: uid(),
+        id: idDoPagamento(recebendo.id, (recebendo.pagamentos || []).length, valorRec),
         tipo: "entrada",
         categoria: recebendo.categoria || "Renda fixa",
         descricao:
@@ -158,10 +162,11 @@ export const Renda: React.FC = () => {
           (valorRec < saldoDaConta(recebendo) ? " - parcial" : ""),
         valor: valorRec,
         formaPagamento: formaRec,
-        sessaoId: sessaoAberta?.id,
+        sessaoId: caixa.sessaoId,
         data: nowISO(),
       });
 
+      lancou = true;
       await saveConta(atualizada);
       setRecebendo(null);
       /*
@@ -180,7 +185,13 @@ export const Renda: React.FC = () => {
             : `Recebido e lançado no caixa. Próximo: ${formatDate(atualizada.vencimento)}.`
       );
     } catch (e) {
-      aviso.erro(e instanceof Error ? e.message : String(e));
+      aviso.erro(
+        (e instanceof Error ? e.message : String(e)) +
+          (lancou
+            ? `\n\nOs ${brl(valorRec)} JÁ estão no caixa, falta dar baixa aqui. ` +
+              "Repita com o mesmo valor: não lança duas vezes."
+            : "")
+      );
     } finally {
       setGravando(false);
     }
@@ -415,7 +426,7 @@ export const Renda: React.FC = () => {
             </Field>
 
             <Field label="Valor que entra (R$) *">
-              <InputNumero
+              <InputNumero dinheiro
                 className="input"
                 value={editando.valor}
                 onChange={(v) => setEditando({ ...editando, valor: v ?? 0 })}
@@ -496,7 +507,7 @@ export const Renda: React.FC = () => {
               </p>
             )}
             <Field label="Quanto entrou (R$)">
-              <InputNumero className="input" value={valorRec} onChange={(v) => setValorRec(v ?? 0)} />
+              <InputNumero dinheiro className="input" value={valorRec} onChange={(v) => setValorRec(v ?? 0)} />
               {/*
                 O valor vem preenchido com o cadastrado e PODE ser mudado, e
                 isso importa: auxílio muda de valor, salário tem desconto e

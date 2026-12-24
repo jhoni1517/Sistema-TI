@@ -1,3 +1,4 @@
+import { hojeISO } from "../lib/contas";
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -15,7 +16,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { useApp } from "../store/AppStore";
-import { brl, isToday, codigoOS, formatDate, txt } from "../lib/format";
+import { brl, isToday, codigoOS, formatDate, monthKey } from "../lib/format";
 import { receitaBruta, totalOS, lucroLiquido } from "../lib/calc";
 import { OS_STATUS_META, type OSStatus } from "../lib/types";
 import { conferirTudo, dinheiroEmRisco } from "../lib/integridade";
@@ -66,7 +67,7 @@ export const Dashboard: React.FC = () => {
     // e diagnóstico "acabando", e o número deixava de bater com o Estoque.
     const estoqueBaixo = produtos.filter((p) => !p.servico && p.quantidade <= p.estoqueMinimo);
     const doMes = movimentos.filter(
-      (m) => txt(m.data).slice(0, 7) === new Date().toISOString().slice(0, 7)
+      (m) => monthKey(m.data) === hojeISO().slice(0, 7)
     );
     const lucroMes = lucroLiquido(doMes);
     // Para a loja sem OS, o que responde "como foi hoje" é a venda.
