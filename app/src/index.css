@@ -671,6 +671,44 @@ body {
   .lista-estoque .acoes { justify-content: flex-end; }
 }
 
+/* Ordens de serviço: a mais urgente em cima, um botão principal por linha */
+.lista-os { border: 1px solid rgb(var(--linha)); border-radius: 6px; background: rgb(var(--cartao)); color: rgb(var(--tinta)); }
+.lista-os > li { display: grid; grid-template-columns: 1fr; border-left: 5px solid transparent; }
+.lista-os > li + li { border-top: 1px solid rgb(var(--linha)); }
+.lista-os > li[data-nivel="urgente"] { border-left-color: rgb(var(--sinal)); }
+.lista-os > li[data-nivel="atencao"] { border-left-color: rgb(var(--tinta-suave)); }
+.lista-os .ordem { display: block; min-width: 0; padding: 12px 14px 4px; text-align: left; }
+.lista-os .ordem:hover { background: rgb(var(--tinta) / 0.05); }
+.lista-os .topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 0.875rem; color: rgb(var(--tinta-suave)); }
+.lista-os .situacao { padding: 1px 8px; border-radius: 4px; font-size: 0.8125rem; font-weight: 600; }
+.lista-os .nome { display: block; font-size: 1.125rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.lista-os .detalhe { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.9375rem; color: rgb(var(--tinta-suave)); }
+.lista-os .recado { display: block; margin-top: 4px; font-size: 0.9375rem; font-weight: 600; }
+.lista-os .quanto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 0 14px; font-size: 0.875rem; }
+.lista-os .total { font-size: 1.125rem; font-weight: 700; }
+.lista-os .acoes { display: flex; align-items: center; gap: 8px; padding: 8px 14px 12px; }
+.lista-os .passo { flex: 1; min-height: 46px; padding: 0 14px; border-radius: 6px; background: rgb(var(--tinta)); color: rgb(var(--cartao)); font-weight: 600; }
+.lista-os .avisar { display: grid; place-items: center; width: 46px; height: 46px; flex-shrink: 0; margin-left: auto; border: 1px solid rgb(var(--linha)); border-radius: 6px; color: rgb(var(--tinta)); }
+.lista-os .passo:disabled { opacity: 0.6; }
+@media (min-width: 900px) {
+  .lista-os > li { grid-template-columns: minmax(0, 1fr) 190px 270px; align-items: center; }
+  .lista-os .ordem { padding: 12px 14px; }
+  .lista-os .quanto { flex-direction: column; align-items: flex-end; text-align: right; }
+  .lista-os .acoes { padding: 8px 14px; }
+}
+
+/* Passos do formulário da OS (na OS que já existe, são abas) */
+.passos-os { display: flex; border-bottom: 1px solid rgb(var(--linha)); }
+.passos-os > button { flex: 1; min-width: 0; min-height: 46px; padding: 0 4px; border-bottom: 3px solid transparent; color: rgb(var(--tinta-suave)); font-size: 0.9375rem; font-weight: 600; }
+.passos-os > button[aria-current] { border-bottom-color: rgb(var(--sinal)); color: rgb(var(--tinta)); }
+.falta-os { padding: 10px 12px; border-left: 5px solid rgb(var(--sinal)); background: rgb(var(--concreto)); color: rgb(var(--tinta)); font-weight: 600; }
+
+/* O que fazer agora com esta OS, no alto do detalhe */
+.agora-os { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid rgb(var(--linha)); border-left: 5px solid rgb(var(--tinta-suave)); border-radius: 6px; font-weight: 600; color: rgb(var(--tinta)); }
+.agora-os[data-nivel="urgente"] { border-left-color: rgb(var(--sinal)); }
+.agora-os > button { flex: 1 1 200px; max-width: 320px; min-height: 48px; padding: 0 18px; border-radius: 6px; background: rgb(var(--tinta)); color: rgb(var(--cartao)); font-weight: 600; }
+.agora-os > button:disabled { opacity: 0.6; }
+
 .cedulas { grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); }
 
 /* Total e "Receber" ao alcance do dedo enquanto o fechamento está fora da tela */
