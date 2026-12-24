@@ -26,7 +26,7 @@ anterior no ar. Marque aqui quando terminar.
 - [ ] Menu de 5 itens: Balcão, Bancada, Estoque, Dinheiro, Loja
 - [x] Cinco modelos de tela, escolhidos em Configurações
 - [x] Caixa: mais vendidos em botão, notas prováveis, QR do Pix, troco grande, contagem por notas
-- [ ] Resumo do dia ao fechar
+- [x] Resumo do dia ao fechar
 
 ## 3. Estoque
 

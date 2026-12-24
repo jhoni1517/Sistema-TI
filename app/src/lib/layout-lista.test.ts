@@ -38,10 +38,16 @@ import { readFileSync } from "node:fs";
 const raiz = new URL("../", import.meta.url);
 const ler = (rel: string): string => readFileSync(new URL(rel, raiz), "utf8");
 
-/** Comentário que fala do problema não pode contar como o problema */
+/**
+ * Comentário que fala do problema não pode contar como o problema.
+ *
+ * O miolo para no primeiro fim de comentário. Sem isso, um tipo que começa
+ * comentado casava com o fim de um comentário de tela lá embaixo, e o teste
+ * jogava fora centenas de linhas de código achando que eram explicação.
+ */
 const semComentarios = (fonte: string): string =>
   fonte
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\{\s*\/\*(?:(?!\*\/)[\s\S])*\*\/\s*\}/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 

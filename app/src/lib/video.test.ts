@@ -167,7 +167,7 @@ describe("o aviso na mensagem do WhatsApp", () => {
 describe("o player da página pública", () => {
   const tela = readFileSync(new URL("../pages/Rastreio.tsx", import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "");
+    .replace(/\{\s*\/\*(?:(?!\*\/)[\s\S])*\*\/\s*\}/g, "");
 
   const marca = tela.slice(tela.indexOf("<video"), tela.indexOf("/>", tela.indexOf("<video")));
 
