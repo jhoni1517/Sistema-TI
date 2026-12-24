@@ -647,6 +647,30 @@ body {
 @media (min-width: 640px) { .mais-vendidos { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; padding: 0; } }
 
 .mais-vendidos .valor { font-size: 0.9rem; }
+/* Estoque: uma linha por item, com quantidade e preço de tocar */
+.filtro-estoque { flex-shrink: 0; min-height: 44px; padding: 0 14px; border: 1px solid rgb(var(--linha)); border-radius: 6px; background: rgb(var(--cartao)); color: rgb(var(--tinta)); font-weight: 600; white-space: nowrap; }
+.filtro-estoque.ligado { background: rgb(var(--tinta)); border-color: rgb(var(--tinta)); color: rgb(var(--cartao)); }
+.lista-estoque { border: 1px solid rgb(var(--linha)); border-radius: 6px; background: rgb(var(--cartao)); color: rgb(var(--tinta)); }
+.lista-estoque > li { display: grid; grid-template-columns: 1fr 1fr auto; align-items: stretch; border-left: 5px solid transparent; }
+.lista-estoque > li + li { border-top: 1px solid rgb(var(--linha)); }
+.lista-estoque > li[data-situacao="acabou"] { border-left-color: rgb(var(--sinal)); }
+.lista-estoque > li[data-situacao="acabando"] { border-left-color: rgb(var(--tinta-suave)); }
+.lista-estoque .produto { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px 6px; text-align: left; }
+.lista-estoque .nome { display: block; font-size: 1.0625rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.lista-estoque .detalhe { display: block; font-size: 0.875rem; color: rgb(var(--tinta-suave)); }
+.lista-estoque .saldo { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 52px; padding: 4px 14px 10px; text-align: left; }
+.lista-estoque .numero { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.lista-estoque .preco { font-size: 1.125rem; font-weight: 600; }
+.lista-estoque .recado { font-size: 0.875rem; font-weight: 600; }
+.lista-estoque .acoes { display: flex; align-items: center; padding-right: 6px; }
+.lista-estoque button:hover { background: rgb(var(--tinta) / 0.05); }
+@media (min-width: 768px) {
+  .lista-estoque > li { grid-template-columns: minmax(0, 1fr) 170px 150px 92px; }
+  .lista-estoque .produto { grid-column: auto; padding: 10px 14px; }
+  .lista-estoque .saldo { align-items: flex-end; padding: 8px 14px; text-align: right; }
+  .lista-estoque .acoes { justify-content: flex-end; }
+}
+
 .cedulas { grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); }
 
 /* Total e "Receber" ao alcance do dedo enquanto o fechamento está fora da tela */

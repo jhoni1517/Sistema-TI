@@ -12,6 +12,10 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Estoque separado pelo que fazer
+Acabou, acabando e parado em listas próprias. Toque na quantidade ou no preço para corrigir ali mesmo, e veja por onde cada peça passou.
+Rota: /estoque
+
 ## 2026-12-24 · Caixa mais rápido
 Os mais vendidos viram botão, o troco fica grande na tela e o Pix mostra o QR com o valor. Cadastre a chave em Configurações.
 Rota: /pdv

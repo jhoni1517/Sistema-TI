@@ -139,7 +139,7 @@ describe("as telas", () => {
     readdirSync(join(RAIZ, d)).filter((n) => n.endsWith(".tsx")).map((n) => ({ n, s: readFileSync(join(RAIZ, d, n), "utf8") }))
   );
   // A perda de inventário não passa pela gaveta: é prejuízo, sem dinheiro.
-  const SEM_CAIXA = ["Inventario.tsx"];
+  const SEM_CAIXA = ["Inventario.tsx", "AcertoRapido.tsx"];
 
   it("quem grava dinheiro pergunta antes em qual caixa entra", () => {
     const comDinheiro = telas.filter((t) => t.s.includes("saveMovimento("));

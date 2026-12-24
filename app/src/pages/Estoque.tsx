@@ -7,9 +7,14 @@ import { EntradaNota } from "../components/EntradaNota";
 import { Inventario } from "../components/Inventario";
 import { Reposicao } from "../components/Reposicao";
 import { minimoSugerido, sugestaoDeCompra, textoDeQuantoDura } from "../lib/reposicao";
+import { AcertoRapido } from "../components/AcertoRapido";
+import { HistoricoProduto } from "../components/HistoricoProduto";
+import { produtoDoCodigo, situacaoDoProduto, type SituacaoEstoque } from "../lib/prateleira";
+import { giroDosProdutos, produtosParados, capitalParado } from "../lib/giro";
+import { hojeISO } from "../lib/contas";
 import { avisoDeEstoqueQueSubiu } from "../lib/estoque";
 import { aoApagarProduto, textoDaConfirmacao } from "../lib/exclusao";
-import { Plus, Search, Package, Pencil, Trash2, AlertTriangle, TrendingUp, FolderTree, FolderPlus, CornerDownRight, Truck, FileQuestion, Wrench, CalendarX, Tag, ClipboardCheck, ShoppingBasket, Store, FileText } from "lucide-react";
+import { Plus, Search, History, Package, Pencil, Trash2, FolderTree, FolderPlus, CornerDownRight, Truck, Tag } from "lucide-react";
 import { useApp } from "../store/AppStore";
 import { ImportarPorFoto } from "../components/ImportarPorFoto";
 import { Modal, Field, EmptyState, SectionTitle, InputNumero } from "../components/ui";
@@ -21,8 +26,9 @@ import { BotaoCamera } from "../components/Camera";
 import { BotaoAvaliarUsado, FichaDoSeminovo, IconeFicha } from "../components/Seminovos";
 import { normalizar } from "../lib/busca";
 import { pendenciasDoProduto, produtosSemFiscal, pendenciasDaLoja } from "../lib/fiscal";
-import { situacaoValidade, produtosVencendo, VALIDADE_META } from "../lib/pdv";
+import { situacaoValidade, produtosVencendo } from "../lib/pdv";
 import {
+  precoEfetivo,
   promocaoValendo,
   percentualDaPromocao,
   problemaNaPromocao,
@@ -47,12 +53,23 @@ const vazio = (): Produto => ({
   criadoEm: nowISO(),
 });
 
+type Filtro = "tudo" | Exclude<SituacaoEstoque, "ok"> | "vencendo" | "fiscal";
+
 export const Estoque: React.FC = () => {
   const { produtos, categorias, fornecedores, cotacoes, vendas, ordens, ramo, config, saveProduto, removeProduto, saveCategoria, removeCategoria, saveFornecedor, removeFornecedor, auditar } = useApp();
   const [ficha, setFicha] = useState<Produto | null>(null);
   const [busca, setBusca] = useState("");
   const [editando, setEditando] = useState<Produto | null>(null);
-  const [soBaixo, setSoBaixo] = useState(false);
+  const [filtro, setFiltroCru] = useState<Filtro>("tudo");
+  const [quantos, setQuantos] = useState(100);
+  const setFiltro = (f: Filtro) => {
+    setFiltroCru(f);
+    setQuantos(100);
+  };
+  const [mais, setMais] = useState(false);
+  /** Por id, e não o objeto: a janela mostra o saldo de agora, não o do toque */
+  const [acertando, setAcertando] = useState("");
+  const [historico, setHistorico] = useState("");
   const [catalogo, setCatalogo] = useState(false);
   const [gerCategorias, setGerCategorias] = useState(false);
   const [gerFornecedores, setGerFornecedores] = useState(false);
@@ -78,21 +95,18 @@ export const Estoque: React.FC = () => {
   const nomeForn = (p: Produto): string =>
     fornecedores.find((f) => f.id === p.fornecedorId)?.nome || p.fornecedor || "";
 
-  const lista = useMemo(() => {
-    // Sem acento: "acucar" tem que achar "Açúcar". Ver lib/busca.ts.
-    const b = normalizar(busca);
-    return [...produtos]
-      .filter((p) => normalizar([p.nome, p.sku, nomeCat(p), nomeForn(p)].map(txt).join(" ")).includes(b))
-      .filter((p) => (soBaixo ? !p.servico && p.quantidade <= p.estoqueMinimo : true))
-      .sort((a, b) => txt(a.nome).localeCompare(txt(b.nome)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [produtos, busca, soBaixo, categorias]);
-
   /** Quem acaba logo, pelo que saiu de verdade e não pelo mínimo do cadastro */
-  const dura = useMemo(
-    () => new Map(sugestaoDeCompra(produtos, vendas, { ordens }).map((x) => [x.produtoId, textoDeQuantoDura(x)])),
+  const reposicoes = useMemo(() => sugestaoDeCompra(produtos, vendas, { ordens }), [produtos, vendas, ordens]);
+  const dura = useMemo(() => new Map(reposicoes.map((x) => [x.produtoId, textoDeQuantoDura(x)])), [reposicoes]);
+  const parados = useMemo(
+    () => produtosParados(giroDosProdutos(produtos, vendas, hojeISO(), ordens), produtos),
     [produtos, vendas, ordens]
   );
+  const parado = useMemo(() => new Map(parados.map((g) => [g.produtoId, g.diasParado])), [parados]);
+  const situacao = useMemo(() => {
+    const dias = new Map(reposicoes.map((x) => [x.produtoId, x.diasAteAcabar]));
+    return new Map(produtos.map((p) => [p.id, situacaoDoProduto(p, { diasAteAcabar: dias.get(p.id), parado: parado.has(p.id) })]));
+  }, [produtos, reposicoes, parado]);
 
   const cotacoesAbertas = useMemo(
     () => cotacoes.filter((c) => c.status === "aberta" || c.status === "respondida").length,
@@ -103,14 +117,14 @@ export const Estoque: React.FC = () => {
   const emFalta = useMemo(
     () =>
       produtos
-        .filter((p) => !p.servico && p.quantidade <= p.estoqueMinimo)
+        .filter((p) => ["acabou", "acabando"].includes(situacao.get(p.id) || ""))
         .slice(0, 10)
         .map((p) => ({
           produtoId: p.id,
           descricao: p.nome,
           quantidade: Math.max(1, (p.estoqueMinimo || 1) - p.quantidade + 1),
         })),
-    [produtos]
+    [produtos, situacao]
   );
 
   const resumo = useMemo(() => {
@@ -118,9 +132,16 @@ export const Estoque: React.FC = () => {
     const fisicos = produtos.filter((p) => !p.servico);
     const valorCusto = fisicos.reduce((s, p) => s + (Number(p.custo) || 0) * (Number(p.quantidade) || 0), 0);
     const valorVenda = fisicos.reduce((s, p) => s + (Number(p.preco) || 0) * (Number(p.quantidade) || 0), 0);
-    const baixos = fisicos.filter((p) => (Number(p.quantidade) || 0) <= (Number(p.estoqueMinimo) || 0)).length;
-    return { valorCusto, valorVenda, baixos, itens: produtos.length, servicos: produtos.length - fisicos.length };
-  }, [produtos]);
+    const conta = (x: SituacaoEstoque) => fisicos.filter((p) => situacao.get(p.id) === x).length;
+    return {
+      valorCusto,
+      valorVenda,
+      valorParado: capitalParado(parados),
+      acabou: conta("acabou"),
+      acabando: conta("acabando"),
+      parado: conta("parado"),
+    };
+  }, [produtos, situacao, parados]);
 
   const vencendo = useMemo(() => produtosVencendo(produtos), [produtos]);
 
@@ -135,6 +156,24 @@ export const Estoque: React.FC = () => {
     () => (pendenciasDaLoja(config).length > 0 ? [] : produtosSemFiscal(produtos, config)),
     [produtos, config]
   );
+
+  const lista = useMemo(() => {
+    // Sem acento: "acucar" tem que achar "Açúcar". Ver lib/busca.ts.
+    const b = normalizar(busca).trim();
+    const deFora = new Set((filtro === "vencendo" ? vencendo : filtro === "fiscal" ? semFiscal : []).map((p) => p.id));
+    return produtos
+      .filter((p) =>
+        filtro === "tudo" ? true : filtro === "vencendo" || filtro === "fiscal" ? deFora.has(p.id) : situacao.get(p.id) === filtro
+      )
+      // O código de barras faltava aqui: o leitor lia, e a tela dizia que não tinha.
+      .filter((p) => normalizar([p.nome, p.sku, p.codigoBarras, nomeCat(p), nomeForn(p)].map(txt).join(" ")).includes(b))
+      .sort((a, b) =>
+        filtro === "parado" ? (parado.get(b.id) || 0) - (parado.get(a.id) || 0)
+        : filtro === "vencendo" ? validadeEfetiva(a).localeCompare(validadeEfetiva(b))
+        : txt(a.nome).localeCompare(txt(b.nome))
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [produtos, busca, filtro, situacao, parado, vencendo, semFiscal, categorias, fornecedores]);
 
   const salvar = async () => {
     if (!editando) return;
@@ -188,261 +227,217 @@ export const Estoque: React.FC = () => {
     }
   };
 
+  /** Leitor de mão digita o código e dá Enter: abre direto no acerto */
+  const aoLerCodigo = (codigo: string) => {
+    setBusca(codigo);
+    const p = produtoDoCodigo(codigo, produtos);
+    if (p) setAcertando(p.id);
+  };
+
+  const excluir = async (p: Produto) => {
+    // Produto já vendido não se apaga: o cupom do cliente cita o nome, e o
+    // relatório passaria a mostrar venda de item que não existe.
+    const r = aoApagarProduto(p, { vendas, ordens });
+    if (!r.pode) return aviso.alerta(`${r.titulo}\n\n${r.saida}`);
+    if (!confirm(textoDaConfirmacao(r))) return;
+    try {
+      await removeProduto(p.id);
+      setEditando(null);
+    } catch (e) {
+      aviso.erro("Não foi possível excluir o produto:\n\n" + (e instanceof Error ? e.message : String(e)));
+    }
+  };
+
+  const acertado = produtos.find((p) => p.id === acertando);
+  const historiado = produtos.find((p) => p.id === historico);
+  const filtros: { id: Filtro; nome: string; quantos: number }[] = [
+    { id: "tudo", nome: "Tudo", quantos: produtos.length },
+    { id: "acabou", nome: "Acabou", quantos: resumo.acabou },
+    { id: "acabando", nome: "Acabando", quantos: resumo.acabando },
+    { id: "parado", nome: "Parado", quantos: resumo.parado },
+    ...(temRecurso(ramo, "validade") ? [{ id: "vencendo" as const, nome: "Vencendo", quantos: vencendo.length }] : []),
+    /*
+     * O que falta para sair em nota. Só conta depois que a loja começou a
+     * preencher os dados fiscais: antes seria o catálogo inteiro, para sempre.
+     */
+    ...(semFiscal.length > 0 ? [{ id: "fiscal" as const, nome: "Sem dados da nota", quantos: semFiscal.length }] : []),
+  ];
+
   return (
     <div>
       <SectionTitle
         title="Estoque"
-        subtitle="Peças e produtos"
         action={
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-secondary" onClick={() => setVerCotacoes(true)}>
-              <FileQuestion size={18} /> Cotações
-              {cotacoesAbertas > 0 && (
-                <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-white">
-                  {cotacoesAbertas}
-                </span>
-              )}
-            </button>
-            <button className="btn-secondary" onClick={() => setGerFornecedores(true)}>
-              <Truck size={18} /> Fornecedores
-            </button>
-            <button className="btn-secondary" onClick={() => setReposicao(true)}>
-              <ShoppingBasket size={18} /> O que comprar
-            </button>
-            <button className="btn-secondary" onClick={() => setEntrada(true)}>
-              <Truck size={18} /> Entrada
-            </button>
-            <button className="btn-secondary" onClick={() => setInventario(true)}>
-              <ClipboardCheck size={18} /> Contagem
-            </button>
-            <button className="btn-secondary" onClick={() => setEtiquetas(true)}>
-              <Tag size={18} /> Etiquetas
-            </button>
-            {/* O catálogo é a lista de produtos publicada. É aqui, olhando os
-                produtos, que alguém pensa "queria mandar isso para o
-                cliente" — e não no meio do formulário de Configurações,
-                onde ele estava e ninguém achava. */}
-            <button className="btn-secondary" onClick={() => setCatalogo(true)}>
-              <Store size={18} /> Catálogo
-            </button>
-            <button className="btn-secondary" onClick={() => setGerCategorias(true)}>
-              <FolderTree size={18} /> Categorias
-            </button>
-            <ImportarPorFoto oque="produtos" />
-            {temRecurso(ramo, "seminovos") && <BotaoAvaliarUsado />}
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
             <button className="btn-primary" onClick={() => setEditando(vazio())}>
               <Plus size={18} /> Novo item
+            </button>
+            <button className="btn-secondary" onClick={() => setEntrada(true)}>Entrada</button>
+            <button className="btn-secondary" onClick={() => setInventario(true)}>Contagem</button>
+            <button className="btn-secondary" aria-expanded={mais} onClick={() => setMais((v) => !v)}>
+              {mais ? "Menos" : "Mais"}
+              {!mais && cotacoesAbertas > 0 && <span className="valor">({cotacoesAbertas})</span>}
             </button>
           </div>
         }
       />
 
+      {/* Onze botões do mesmo tamanho escondiam os três de todo dia. */}
+      {mais && (
+        <div className="mb-4 flex flex-wrap gap-2 border-y border-linha py-3">
+          <button className="btn-secondary" onClick={() => setReposicao(true)}>O que comprar</button>
+          <button className="btn-secondary" onClick={() => setVerCotacoes(true)}>
+            Cotações{cotacoesAbertas > 0 && <span className="valor">({cotacoesAbertas})</span>}
+          </button>
+          <button className="btn-secondary" onClick={() => setGerFornecedores(true)}>Fornecedores</button>
+          <button className="btn-secondary" onClick={() => setEtiquetas(true)}>Etiquetas</button>
+          {/* O catálogo é a lista de produtos publicada. É aqui, olhando os
+              produtos, que alguém pensa "queria mandar isso para o cliente". */}
+          <button className="btn-secondary" onClick={() => setCatalogo(true)}>Catálogo</button>
+          <button className="btn-secondary" onClick={() => setGerCategorias(true)}>Categorias</button>
+          <ImportarPorFoto oque="produtos" />
+          {temRecurso(ramo, "seminovos") && <BotaoAvaliarUsado />}
+        </div>
+      )}
+
       {etiquetas && <Etiquetas onClose={() => setEtiquetas(false)} />}
       {entrada && <EntradaNota onClose={() => setEntrada(false)} />}
       {inventario && <Inventario onClose={() => setInventario(false)} />}
       {reposicao && <Reposicao onClose={() => setReposicao(false)} />}
-
-      {/* Vencimento: só para quem vende coisa que estraga */}
       {ficha && <FichaDoSeminovo produto={ficha} onFechar={() => setFicha(null)} />}
-
-      {temRecurso(ramo, "validade") && vencendo.length > 0 && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
-          <p className="flex items-center gap-2 text-sm font-bold text-amber-800">
-            <CalendarX size={16} /> {vencendo.length} produto(s) vencido(s) ou vencendo
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {vencendo.slice(0, 8).map((p) => {
-              const v = situacaoValidade(p);
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => setEditando(p)}
-                  className={`badge ${VALIDADE_META[v].cor} hover:opacity-80`}
-                >
-                  {p.nome} · {formatDate(validadeEfetiva(p))}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-2 text-xs text-amber-700">
-            Avisamos com uma semana de folga: descobrir no dia do vencimento
-            não deixa tempo de promover e vender.
-          </p>
-        </div>
+      {acertado && (
+        <AcertoRapido
+          key={acertado.id}
+          produto={acertado}
+          onClose={() => setAcertando("")}
+          onEntrada={() => {
+            setAcertando("");
+            setEntrada(true);
+          }}
+        />
       )}
+      {historiado && <HistoricoProduto key={historiado.id} produto={historiado} onClose={() => setHistorico("")} />}
 
-      {/*
-        O que ainda não está pronto para nota fiscal.
+      <form
+        className="relative mb-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          aoLerCodigo(busca);
+        }}
+      >
+        <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-tinta-suave" />
+        <input
+          className="input !py-3 pl-10 pr-11"
+          placeholder="Nome, código ou categoria"
+          aria-label="Buscar no estoque"
+          enterKeyHint="search"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+        />
+        <BotaoCamera className="absolute right-1 top-1/2 -translate-y-1/2" onLer={aoLerCodigo} />
+      </form>
 
-        Só aparece depois que a loja começou a preencher os dados fiscais —
-        antes disso seria um aviso permanente para quem nem emite nota, e
-        aviso que aparece sempre é aviso que a pessoa aprende a ignorar.
-
-        Sem esta lista, descobrir que falta NCM acontecia produto a produto,
-        no balcão, com o cliente esperando o cupom. Aqui é de uma vez, e
-        cada nome abre a ficha para preencher.
-      */}
-      {semFiscal.length > 0 && (
-        <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3">
-          <p className="flex items-center gap-2 text-sm font-bold text-blue-800">
-            <FileText size={16} /> {semFiscal.length} produto(s) ainda não entram em nota fiscal
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {semFiscal.slice(0, 8).map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setEditando(p)}
-                className="badge bg-white text-blue-700 ring-1 ring-blue-200 hover:opacity-80"
-              >
-                {p.nome}
-              </button>
-            ))}
-            {semFiscal.length > 8 && (
-              <span className="badge bg-white text-blue-700 ring-1 ring-blue-200">
-                e mais {semFiscal.length - 8}
-              </span>
-            )}
-          </div>
-          <p className="mt-2 text-xs text-blue-700">
-            {pendenciasDoProduto(semFiscal[0], config)[0]}
-            {semFiscal.length > 1 ? ", entre outros." : "."} A venda acontece
-            normalmente; só a nota fica esperando.
-          </p>
-        </div>
-      )}
-
-      {/* Resumo */}
-      <div className="mb-5 grid gap-3 sm:grid-cols-4">
-        <ResumoCard label="Itens cadastrados" value={String(resumo.itens)} icon={<Package size={18} />} />
-        <ResumoCard label="Valor em custo" value={brl(resumo.valorCusto)} icon={<Package size={18} />} />
-        <ResumoCard label="Valor de venda" value={brl(resumo.valorVenda)} icon={<TrendingUp size={18} />} accent="text-emerald-600" />
-        <button
-          onClick={() => setSoBaixo((v) => !v)}
-          className={`card flex items-center gap-3 text-left transition ${soBaixo ? "ring-2 ring-amber-400" : ""}`}
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
-            <AlertTriangle size={18} />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">Estoque baixo</p>
-            <p className="text-lg font-bold text-amber-600">{resumo.baixos}</p>
-          </div>
-        </button>
+      <div className="mb-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Mostrar">
+        {filtros.map((f) => (
+          <button
+            key={f.id}
+            aria-pressed={filtro === f.id}
+            className={`filtro-estoque ${filtro === f.id ? "ligado" : ""}`}
+            onClick={() => setFiltro(f.id)}
+          >
+            {f.nome} <span className="valor">{f.quantos}</span>
+          </button>
+        ))}
       </div>
 
-      <div className="relative mb-4 max-w-md">
-        <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input className="input pl-10 pr-11" placeholder="Buscar produto, código ou categoria..." value={busca} onChange={(e) => setBusca(e.target.value)} />
-        <BotaoCamera className="absolute right-1 top-1/2 -translate-y-1/2" onLer={setBusca} />
-      </div>
+      <p className="mb-3 text-sm text-tinta-suave">
+        {filtro === "parado" ? (
+          <><span className="valor font-semibold text-tinta">{brl(resumo.valorParado)}</span> presos em mercadoria sem saída há 60 dias ou mais. Promoção ou troca antes de comprar outra igual.</>
+        ) : filtro === "acabando" ? (
+          <>No mínimo do cadastro, ou com menos de uma semana de estoque pelo ritmo de saída.</>
+        ) : filtro === "acabou" ? (
+          <>Sem nenhum na prateleira. Saldo negativo é entrada que faltou lançar.</>
+        ) : filtro === "vencendo" ? (
+          <>Vencido ou a uma semana de vencer: ainda dá tempo de promover.</>
+        ) : filtro === "fiscal" && semFiscal[0] ? (
+          <>{pendenciasDoProduto(semFiscal[0], config)[0]}{semFiscal.length > 1 ? ", entre outros." : "."} A venda acontece normalmente; só a nota espera.</>
+        ) : (
+          <>Na prateleira: <span className="valor font-semibold text-tinta">{brl(resumo.valorCusto)}</span> a preço de custo, <span className="valor font-semibold text-tinta">{brl(resumo.valorVenda)}</span> a preço de venda.</>
+        )}
+      </p>
 
       {lista.length === 0 ? (
-        <EmptyState icon={<Package size={48} />} title="Nenhum produto no estoque" hint="Cadastre peças, telas, baterias, acessórios..." />
+        busca.trim() ? (
+          <div className="border border-linha bg-cartao p-5 text-tinta">
+            <p className="font-semibold">Nada com "{busca.trim()}"{filtro !== "tudo" ? " neste filtro" : ""}.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {filtro !== "tudo" && <button className="btn-secondary" onClick={() => setFiltro("tudo")}>Procurar em tudo</button>}
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  const t = busca.trim();
+                  setEditando({ ...vazio(), ...(/^\d{6,}$/.test(t) ? { codigoBarras: t } : { nome: t }) });
+                }}
+              >
+                <Plus size={18} /> Cadastrar este item
+              </button>
+            </div>
+          </div>
+        ) : filtro !== "tudo" ? (
+          <p className="border border-linha bg-cartao p-5 text-tinta">Nenhum item aqui.</p>
+        ) : (
+          <EmptyState icon={<Package size={48} />} title="Nenhum produto no estoque" hint="Cadastre peças, telas, baterias, acessórios..." />
+        )
       ) : (
-        <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-          <table className="w-full text-sm">
-            <thead className="border-b border-slate-200 text-left text-xs uppercase text-slate-400">
-              <tr>
-                <th className="px-4 py-3">Produto</th>
-                <th className="px-4 py-3 text-center">Qtd</th>
-                <th className="px-4 py-3 text-right">Custo</th>
-                <th className="px-4 py-3 text-right">Preço</th>
-                <th className="px-4 py-3 text-right">Margem</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((p) => {
-                const baixo = !p.servico && p.quantidade <= p.estoqueMinimo;
-                const margem = p.preco - p.custo;
-                return (
-                  <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        {/* Miniatura só quando existe: um quadro cinza vazio
-                            em cada linha só faz a lista ficar mais alta. */}
-                        {p.imagemUrl && (
-                          <img
-                            src={p.imagemUrl}
-                            alt=""
-                            loading="lazy"
-                            className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover"
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <p className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800">
-                            {p.nome}
-                            {promocaoValendo(p) && (
-                              <span className="badge bg-emerald-100 text-emerald-700">
-                                <Tag size={11} /> -{percentualDaPromocao(p)}%
-                              </span>
-                            )}
-                            {(() => {
-                              const v = situacaoValidade(p);
-                              return v === "vencido" || v === "vence_perto" ? (
-                                <span className={`badge ${VALIDADE_META[v].cor}`}>
-                                  {VALIDADE_META[v].label}
-                                </span>
-                              ) : null;
-                            })()}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            {nomeCat(p)}
-                            {p.sku ? ` · ${p.sku}` : ""}
-                            {p.porPeso ? " · por kg" : ""}
-                            {validadeEfetiva(p) ? ` · vence ${formatDate(validadeEfetiva(p))}` : ""}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      {p.servico ? (
-                        <span className="badge bg-brand-50 text-brand-700">
-                          <Wrench size={11} /> Serviço
-                        </span>
-                      ) : (
-                        <span className={`badge ${baixo ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>
-                          {p.quantidade}
-                          {baixo && <AlertTriangle size={12} />}
-                        </span>
-                      )}
-                      {dura.get(p.id) && (
-                        <span className="mt-1 block whitespace-nowrap text-xs text-tinta">{dura.get(p.id)}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-500">{brl(p.custo)}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-800">{brl(p.preco)}</td>
-                    <td className="px-4 py-3 text-right text-emerald-600">{brl(margem)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1">
-                        {p.seminovo?.ficha && (
-                          <button className="btn-ghost !p-2" title="Ficha do seminovo" onClick={() => setFicha(p)}><IconeFicha size={15} /></button>
-                        )}
-                        <button className="btn-ghost !p-2" onClick={() => setEditando(p)}><Pencil size={15} /></button>
-                        <button className="btn-ghost !p-2 text-red-500" onClick={async () => {
-                          // Produto já vendido não se apaga: o cupom do
-                          // cliente cita o nome, e o relatório passaria a
-                          // mostrar venda de item que não existe.
-                          const r = aoApagarProduto(p, { vendas, ordens });
-                          if (!r.pode) return aviso.alerta(`${r.titulo}\n\n${r.saida}`);
-                          if (!confirm(textoDaConfirmacao(r))) return;
-                          try {
-                            await removeProduto(p.id);
-                          } catch (e) {
-                            aviso.erro(
-                              "Não foi possível excluir o produto:\n\n" +
-                                (e instanceof Error ? e.message : String(e))
-                            );
-                          }
-                        }}><Trash2 size={15} /></button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ul className="lista-estoque">
+          {lista.slice(0, quantos).map((p) => {
+            const sit = situacao.get(p.id) || "ok";
+            const v = situacaoValidade(p);
+            const recado =
+              sit === "acabou" ? "acabou" : sit === "parado" ? `parado há ${parado.get(p.id)} dias` : dura.get(p.id) || (sit === "acabando" ? "acabando" : "");
+            return (
+              <li key={p.id} data-situacao={sit}>
+                <button className="produto" onClick={() => setEditando(p)} title="Abrir o cadastro">
+                  {/* Miniatura só quando existe: um quadro vazio em cada
+                      linha só faz a lista ficar mais alta. */}
+                  {p.imagemUrl && <img src={p.imagemUrl} alt="" loading="lazy" className="h-10 w-10 shrink-0 border border-linha object-cover" />}
+                  <span className="min-w-0">
+                    <span className="nome">{p.nome}</span>
+                    <span className="detalhe">
+                      {nomeCat(p)}
+                      {p.sku ? ` · ${p.sku}` : ""}
+                      {validadeEfetiva(p) ? ` · ${v === "vencido" ? "VENCEU" : "vence"} ${formatDate(validadeEfetiva(p))}` : ""}
+                    </span>
+                    <span className="detalhe">
+                      custo <span className="valor">{brl(p.custo)}</span>, sobra <span className="valor">{brl(precoEfetivo(p) - p.custo)}</span>
+                    </span>
+                  </span>
+                </button>
+                <button className="saldo" onClick={() => setAcertando(p.id)} aria-label={p.servico ? `Corrigir o preço de ${p.nome}` : `Corrigir a quantidade de ${p.nome}`}>
+                  {p.servico ? <span className="detalhe">serviço</span> : <span className="valor numero">{p.quantidade}{p.porPeso ? " kg" : ""}</span>}
+                  {recado && <span className="recado">{recado}</span>}
+                </button>
+                <button className="saldo" onClick={() => setAcertando(p.id)} aria-label={`Corrigir o preço de ${p.nome}`}>
+                  <span className="valor preco">{brl(precoEfetivo(p))}</span>
+                  {promocaoValendo(p) && <span className="recado">promoção, -{percentualDaPromocao(p)}%</span>}
+                </button>
+                <span className="acoes">
+                  {p.seminovo?.ficha && (
+                    <button className="btn-ghost !p-2" title="Ficha do seminovo" aria-label={`Ficha de ${p.nome}`} onClick={() => setFicha(p)}><IconeFicha size={18} /></button>
+                  )}
+                  {!p.servico && (
+                    <button className="btn-ghost !p-2" title="Por onde passou" aria-label={`Histórico de ${p.nome}`} onClick={() => setHistorico(p.id)}><History size={18} /></button>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {lista.length > quantos && (
+        <button className="btn-secondary mt-3 w-full" onClick={() => setQuantos(quantos + 200)}>
+          Mostrar mais (faltam {lista.length - quantos})
+        </button>
       )}
 
       {/* Modal produto */}
@@ -452,6 +447,9 @@ export const Estoque: React.FC = () => {
         title={editando && produtos.find((x) => x.id === editando.id) ? "Editar produto" : "Novo produto"}
         footer={
           <>
+            {editando && produtos.some((x) => x.id === editando.id) && (
+              <button className="btn-ghost mr-auto text-red-500" onClick={() => excluir(editando)}><Trash2 size={16} /> Excluir</button>
+            )}
             <button className="btn-secondary" onClick={() => setEditando(null)}>Cancelar</button>
             <button className="btn-primary" onClick={salvar}>Salvar</button>
           </>
@@ -510,7 +508,9 @@ export const Estoque: React.FC = () => {
             </div>
 
             {/* Recursos do ramo: só aparecem para quem realmente usa */}
-            {(temRecurso(ramo, "peso") || temRecurso(ramo, "validade")) && (
+            {/* Código de barras é de todo ramo: a assistência também vende cabo
+                e capa pelo leitor, e o campo não aparecia para ela. */}
+            {!editando.servico && (
               <Field label="Código de barras">
                 <input
                   className="input"
@@ -868,7 +868,7 @@ export const Estoque: React.FC = () => {
       <Cotacoes
         aberto={verCotacoes}
         onClose={() => setVerCotacoes(false)}
-        sugestao={soBaixo ? emFalta : undefined}
+        sugestao={filtro === "acabou" || filtro === "acabando" ? emFalta : undefined}
       />
     </div>
   );
@@ -948,16 +948,6 @@ const FornecedoresManager: React.FC<{
     </Modal>
   );
 };
-
-const ResumoCard: React.FC<{ label: string; value: string; icon: React.ReactNode; accent?: string }> = ({ label, value, icon, accent }) => (
-  <div className="card flex items-center gap-3">
-    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-600">{icon}</div>
-    <div>
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={`text-lg font-bold ${accent || "text-slate-800"}`}>{value}</p>
-    </div>
-  </div>
-);
 
 // ====== Gerenciador de categorias (classes e subclasses) ======
 const CategoriasManager: React.FC<{
