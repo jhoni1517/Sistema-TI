@@ -20,10 +20,6 @@ anterior no ar. Marque aqui quando terminar.
 - [x] Apagar lançamento avisa o que não volta
 - [x] Botão "Abrindo..." preso, venda em espera, quantidade quebrada, formas repetidas
 
-Ficou para a prioridade 3, junto do histórico do produto: se a internet cair
-exatamente entre o banco gravar a baixa e a resposta chegar, a fila repete
-essa baixa.
-
 ## 2. Visual novo e caixa novo
 
 - [ ] Cor, letra, botões e linhas (atualizar `DESIGN.md` junto)
@@ -40,7 +36,7 @@ essa baixa.
 - [x] Separar acabou, acabando e parado
 - [x] Corrigir quantidade e preço na própria linha
 - [x] Histórico do produto
-- [ ] Trava de baixa repetida quando a internet cai no meio (precisa de SQL)
+- [x] Trava de baixa repetida quando a internet cai no meio (`supabase-migracao-baixa-unica.sql`)
 
 ## 4. Ordem de serviço
 

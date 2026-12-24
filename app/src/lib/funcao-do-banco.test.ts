@@ -107,6 +107,6 @@ describe("função do banco e coluna falam a mesma língua", () => {
     expect(trecho).toContain("schema cache");
     // Erro que não é ausência de função tem que virar exceção.
     // Só a falta de internet escapa, e essa vai para a fila.
-    expect(trecho).toMatch(/if \(!ehFalhaDeRede\(erro\)\) throw erro/);
+    expect(trecho).toMatch(/if \(!ehFalhaDeRede\(erro\)\) throw traduzirErroGravacao\(error\)/);
   });
 });
