@@ -22,7 +22,7 @@ anterior no ar. Marque aqui quando terminar.
 
 ## 2. Visual novo e caixa novo
 
-- [ ] Cor, letra, botões e linhas (atualizar `DESIGN.md` junto)
+- [x] Cor, letra, botões e linhas (atualizar `DESIGN.md` junto)
 - [x] Menu de 5 itens: Balcão, Bancada, Estoque, Dinheiro, Loja
 - [x] Cinco modelos de tela, escolhidos em Configurações
 - [x] Caixa: mais vendidos em botão, notas prováveis, QR do Pix, troco grande, contagem por notas

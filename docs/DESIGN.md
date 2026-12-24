@@ -133,6 +133,9 @@ Escala (celular primeiro):
 
 ## Forma
 
+- **Letra miúda**: o piso é 13px. `text-xs` já sai com 13,5px dentro da
+  `.ponte`; não crie tamanho menor. Verde, âmbar e laranja como letra só do
+  tom 700 para cima (4,5:1 no papel).
 - **Raio**: `rounded-md` (6px) em card e botão; `rounded` (4px) em etiqueta
   e carimbo. Papel não tem canto de pílula.
 - **Sombra**: nenhuma no card comum — borda `linha` de 1px. Sombra só em

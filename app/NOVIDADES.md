@@ -12,6 +12,10 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Letra maior e cores mais fortes
+Prazo, telefone e observação cresceram no sistema inteiro, e os verdes e amarelos ficaram mais escuros para ler de longe.
+Rota: /
+
 ## 2026-12-24 · Menu em cinco áreas
 Balcão, Bancada, Estoque, Dinheiro e Loja. No celular ficam embaixo, perto do dedo, e as outras telas de cada área aparecem no alto.
 Rota: /
