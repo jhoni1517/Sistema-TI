@@ -39,9 +39,9 @@ export const Modal: React.FC<{
    * saber disto.
    */
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-stone-950/60 p-3 sm:p-4">
+    <div className="ponte fixed inset-0 z-50 flex items-start justify-center bg-stone-950/60 p-3 sm:p-4">
       <div
-        className={`flex max-h-[calc(100dvh-1.5rem)] w-full ${maxWidth} flex-col rounded-md border border-linha bg-cartao shadow-2xl sm:max-h-[calc(100dvh-2rem)]`}
+        className={`janela flex max-h-[calc(100dvh-1.5rem)] w-full ${maxWidth} flex-col rounded-md border border-linha bg-cartao shadow-2xl sm:max-h-[calc(100dvh-2rem)]`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
@@ -96,7 +96,7 @@ export const SectionTitle: React.FC<{
   subtitle?: string;
   action?: React.ReactNode;
 }> = ({ title, subtitle, action }) => (
-  <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div className="titulo-tela mb-5 flex flex-wrap items-center justify-between gap-3">
     <div>
       <h1 className="text-2xl font-bold text-tinta">{title}</h1>
       {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}

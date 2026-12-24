@@ -33,6 +33,7 @@ export const SO_NO_APARELHO = [
   "tema",
   "corDestaque",
   "fundo",
+  "modelo",
   "supabaseUrl",
   "supabaseKey",
 ] as const satisfies readonly (keyof Config)[];

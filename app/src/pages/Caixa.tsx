@@ -1,3 +1,4 @@
+import { Mostrador } from "../components/Mostrador";
 import React, { useEffect, useMemo, useState } from "react";
 import { emDemo } from "../lib/db";
 import { FechamentoCego } from "../components/FechamentoCego";
@@ -319,6 +320,12 @@ export const Caixa: React.FC = () => {
         }
       />
 
+      <Mostrador
+        movs={movsSessao}
+        rotulo={sessaoAberta ? "Entrou neste caixa" : "Entrou hoje"}
+        carimbo={sessaoAberta ? "Caixa aberto" : "Caixa fechado"}
+      />
+
       {/*
         O resumo encolhe.
         Antes eram quatro cartões mais até cinco de forma de pagamento mais
@@ -330,7 +337,7 @@ export const Caixa: React.FC = () => {
         de leitura, não dado da loja.
       */}
       <div className={`mb-5 grid gap-3 ${detalhes ? "sm:grid-cols-2 lg:grid-cols-4" : ""}`}>
-        <div className="card !bg-menu text-white !ring-menu">
+        <div className="caixa-saldo card !bg-menu text-white !ring-menu">
           <p className="flex items-center gap-2 text-sm text-brand-100"><Wallet size={16} /> Saldo em caixa</p>
           <p className="mt-1 text-3xl font-bold">{brl(saldo)}</p>
           {(() => {

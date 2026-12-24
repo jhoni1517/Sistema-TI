@@ -27,6 +27,7 @@ import { saldoFiado } from "../lib/calc";
 import { prazosEmRisco } from "../lib/prazos";
 import { SeloPrazo } from "../components/SeloPrazo";
 import { ListaPrimeirosPassos } from "../components/PrimeiroAcesso";
+import { Mostrador } from "../components/Mostrador";
 import { AvisoTeste } from "../components/AvisoTeste";
 import { QuantoSobrou } from "../components/QuantoSobrou";
 import { ResumoSemana } from "../components/ResumoSemana";
@@ -106,15 +107,30 @@ export const Dashboard: React.FC = () => {
   const riscos = useMemo(() => (temOS ? prazosEmRisco(ordens) : []), [ordens, temOS]);
   const palavras = vocabulario(ramo);
 
+  // Quem não tem OS no plano não vê o selo
+  const abrirProntos = temOS ? () => navigate("/ordens") : undefined;
+  const seloDeProntos = abrirProntos && {
+    numero: stats.prontas.length,
+    texto: stats.prontas.length === 1 ? "pronto" : "prontos",
+    onClick: abrirProntos,
+  };
+
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div className="titulo-tela mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-tinta">Olá!</h1>
           <p className="text-sm text-slate-500">Resumo de hoje · {config.nomeLoja}</p>
         </div>
         <ResumoSemana />
       </div>
+
+      <Mostrador
+        movs={stats.movHoje}
+        rotulo="Entrou hoje"
+        carimbo={sessoes.some((s) => !s.fechadoEm) ? "Caixa aberto" : "Caixa fechado"}
+        selo={seloDeProntos}
+      />
 
       <AvisoTeste />
       <ListaPrimeirosPassos />

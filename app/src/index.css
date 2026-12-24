@@ -529,7 +529,25 @@ body {
 .dark .text-emerald-700, .dark .text-emerald-800 { color: #34d399; }
 .dark .text-red-700, .dark .text-red-800 { color: #f87171; }
 .dark .text-blue-700, .dark .text-blue-800 { color: #93c5fd; }
-.dark .text-brand-700 { color: rgb(var(--brand-300)); }
+.dark .text-brand-600, .dark .text-brand-700, .dark .text-brand-800 { color: rgb(var(--brand-300)); }
+/* O crachá tinha fundo claro com a letra já clareada para o escuro:
+   amarelo no amarelo. O fundo escurece junto. */
+.dark .bg-amber-100 { background-color: #3a2c12; }
+.dark .bg-emerald-100 { background-color: #14351f; }
+.dark .bg-red-100 { background-color: #431c1f; }
+.dark .bg-blue-100 { background-color: #1a3157; }
+.dark .bg-brand-100 { background-color: rgb(var(--brand-900) / 0.55); }
+.dark .bg-violet-50, .dark .bg-violet-100 { background-color: #2c2047; }
+.dark .bg-orange-100 { background-color: #40220f; }
+.dark .text-amber-900 { color: #fcd34d; }
+.dark .text-emerald-600 { color: #34d399; }
+.dark .text-red-600, .dark .text-red-500 { color: #f87171; }
+.dark .text-blue-600, .dark .text-blue-700 { color: #93c5fd; }
+.dark .text-purple-600, .dark .text-purple-700 { color: #d8b4fe; }
+/* Legenda do gráfico: a cor fica no traço; no texto, verde e roxo não se leem */
+.recharts-legend-item-text { color: rgb(var(--tinta)) !important; }
+.dark .text-violet-600, .dark .text-violet-700, .dark .text-violet-800 { color: #c4b5fd; }
+.dark .text-orange-600, .dark .text-orange-700, .dark .text-orange-800 { color: #fdba74; }
 .dark .border-amber-200 { border-color: #4a3a17; }
 .dark .border-emerald-200 { border-color: #17402c; }
 .dark .border-red-200 { border-color: #4a2024; }

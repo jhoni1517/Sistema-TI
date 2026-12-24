@@ -820,7 +820,7 @@ export const PDV: React.FC = () => {
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-4 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ---------- Carrinho ---------- */}
         <div>
           <div className="card mb-3">
@@ -1040,7 +1040,7 @@ export const PDV: React.FC = () => {
         </div>
 
         {/* ---------- Fechamento ---------- */}
-        <div className="card lg:sticky lg:top-4 lg:self-start">
+        <div className="card conta lg:sticky lg:top-4 lg:self-start">
           <div className="mb-3 flex items-baseline justify-between">
             <span className="text-sm text-slate-500">
               {itens.length} item(ns)
@@ -1068,7 +1068,7 @@ export const PDV: React.FC = () => {
           </div>
 
           <p className="text-xs uppercase tracking-wide text-slate-400">Total</p>
-          <p className="mb-2 text-4xl font-bold text-slate-800">{brl(total)}</p>
+          <p className="conta-total mb-2 text-4xl font-bold text-slate-800">{brl(total)}</p>
           <div className="mb-4">
             <BotaoSimularParcelas valor={total} />
           </div>

@@ -187,6 +187,24 @@ Os de número 11 e 12 moram em `OS_STATUS_META` (`lib/types.ts`) e saem
 também no WhatsApp: trocar lá muda os dois lugares de uma vez, que é o
 certo.
 
+## Modelos de tela
+
+O Balcão, descrito acima, é o padrão. Em Configurações a pessoa pode trocar o
+desenho inteiro por Ateliê, Raio-X, Bancada, Cartaz ou Talão. Vale por
+aparelho e não sobe para a nuvem.
+
+- A lista mora em `lib/modelos.ts`; as cores e formas, em `src/modelos.css`.
+- **Modelo não é cor.** Cada um tem letra, forma, menu e uma peça própria (o
+  mostrador do Painel e do Caixa). Só repintar já foi tentado e recusado.
+- Tela nova não precisa saber qual modelo está ligado: usando os tokens e as
+  classes `.card`, `.btn`, `.input` e `titulo-tela`, ela acompanha.
+- O mostrador não faz conta: recebe pronto de `lib/mostrador.ts`, que usa o
+  `resumoCaixa` do fechamento. Peça bonita com valor diferente do caixa é bug.
+- O degradê de metal do Ateliê e o papel do Talão imitam material. Degradê
+  de enfeite continua proibido.
+- Modelo novo entra na lista, no CSS e no script do `index.html`. O
+  `modelos.test.ts` cobra os três.
+
 ## Tokens no código
 
 - Variáveis CSS em `app/src/index.css` (`:root` e `:root.dark`), no formato

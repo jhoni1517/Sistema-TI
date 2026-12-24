@@ -247,7 +247,9 @@ describe("Dashboard.tsx não mostra OS para quem não tem", () => {
     expect(inicioBloco, "sumiu a guarda da lista de ordens").toBeGreaterThan(-1);
 
     const guardada = (i: number) =>
-      (i >= inicioTernario && i <= fimTernario) || i >= inicioBloco;
+      (i >= inicioTernario && i <= fimTernario) || i >= inicioBloco ||
+      // A pergunta na própria linha guarda igual ("temOS ? () => navigate...")
+      /temOS \? \(\) =>/.test(linhas[i]);
 
     const soltas = linhas
       .map((linha, i) => ({ linha, i }))
