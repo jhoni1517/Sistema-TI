@@ -2,6 +2,7 @@ import { Mostrador } from "../components/Mostrador";
 import React, { useEffect, useMemo, useState } from "react";
 import { emDemo } from "../lib/db";
 import { FechamentoCego } from "../components/FechamentoCego";
+import { ContarGaveta } from "../components/ContarGaveta";
 import { carregarSessao } from "../lib/auth";
 import { pedirMotivo } from "../components/motivo";
 import { caixaPara } from "../components/CaixaFechado";
@@ -1124,6 +1125,7 @@ const FecharCaixaModal: React.FC<{
             value={contadoTxt}
             onChange={(e) => setContadoTxt(e.target.value)}
           />
+          <ContarGaveta onSoma={(v) => setContadoTxt(v === undefined ? "" : v.toFixed(2).replace(".", ","))} />
           {invalido && (
             <p className="mt-1 text-xs font-medium text-red-600">
               Valor inválido. Use apenas números, com vírgula nos centavos.

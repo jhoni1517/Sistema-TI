@@ -58,7 +58,7 @@ export const Modal: React.FC<{
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
         {footer && (
-          <div className="flex shrink-0 justify-end gap-3 border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-6 sm:py-4">
             {footer}
           </div>
         )}
@@ -93,7 +93,7 @@ export const EmptyState: React.FC<{
 
 export const SectionTitle: React.FC<{
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   action?: React.ReactNode;
 }> = ({ title, subtitle, action }) => (
   <div className="titulo-tela mb-5 flex flex-wrap items-center justify-between gap-3">

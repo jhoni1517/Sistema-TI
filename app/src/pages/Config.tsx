@@ -29,6 +29,8 @@ import { CredencialPix } from "../components/CredencialPix";
 import { CredencialFiscal } from "../components/CredencialFiscal";
 import { EscolhaDeModelo } from "../components/EscolhaDeModelo";
 import { modeloValido } from "../lib/modelos";
+import { lerChavePix, NOME_DO_TIPO } from "../lib/pix-loja";
+import { txt } from "../lib/format";
 import type { Config as ConfigType } from "../lib/types";
 
 export const Config: React.FC = () => {
@@ -188,6 +190,8 @@ export const Config: React.FC = () => {
     reader.readAsText(file);
   };
 
+  const chaveLida = lerChavePix(form.chavePix);
+
   return (
     <div className="max-w-3xl">
       <SectionTitle title="Configurações" subtitle="Dados da loja, segurança e backup" />
@@ -220,6 +224,24 @@ export const Config: React.FC = () => {
             />
             <p className="mt-1 text-xs text-slate-400">
               Sai na mensagem de aparelho pronto, junto do endereço e do telefone.
+            </p>
+          </Field>
+          <Field label="Chave Pix da loja" className="sm:col-span-2">
+            <input
+              className="input"
+              autoComplete="off"
+              placeholder="Celular, CPF, CNPJ, e-mail ou chave aleatória"
+              value={form.chavePix || ""}
+              onChange={(e) => mudar({ chavePix: e.target.value })}
+            />
+            {/* Mostra como entendeu: onze números tanto podem ser CPF quanto
+                celular, e Pix para a chave errada não volta. */}
+            <p className="mt-1 text-xs text-slate-500">
+              {!txt(form.chavePix).trim()
+                ? "Com ela, a tela Vender mostra o QR do Pix já com o valor da venda."
+                : chaveLida
+                  ? `Vai como ${NOME_DO_TIPO[chaveLida.tipo]}: ${chaveLida.chave}. Confira antes de salvar.`
+                  : "Não reconheci essa chave. Celular vai com DDD; se for confundido com CPF, escreva com +55 na frente."}
             </p>
           </Field>
 

@@ -1449,6 +1449,11 @@ export interface Config {
    * almoço, abre sábado até uma hora, emenda feriado.
    */
   horarioAtendimento?: string;
+  /**
+   * Chave Pix da loja, para o QR com o valor aparecer na hora de receber.
+   * O dinheiro vai direto para a conta da loja: não passa por ninguém.
+   */
+  chavePix?: string;
   cnpj: string;
   senhaAcesso: string; // login único
   supabaseUrl?: string;

@@ -23,12 +23,16 @@ import { aviso } from "../components/Aviso";
 import { useApp } from "../store/AppStore";
 import { BotaoCamera } from "../components/Camera";
 import { SectionTitle, EmptyState, InputNumero } from "../components/ui";
-import { uid, nowISO, brl, txt } from "../lib/format";
+import { uid, nowISO, brl, txt, abrirWhatsapp } from "../lib/format";
 import { deltasApos, moverTodos, avisoDeEstoqueParado, faltaNoEstoque, avisoDeFalta } from "../lib/estoque";
 import { problemaParaNumerar } from "../lib/numeracao";
 import { printHTML } from "../lib/print";
 import { reciboPDV } from "../lib/recibo";
-import { lerFrase } from "../lib/frase";
+import { lerVenda, type VendaEscrita } from "../lib/frase";
+import { maisVendidos, entregasProvaveis } from "../lib/balcao";
+import { mensagemDaVenda } from "../lib/mensagens";
+import { PixDaVenda } from "../components/PixDaVenda";
+import { VendaFechada } from "../components/VendaFechada";
 import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
 import {
   lerEtiqueta,
@@ -55,6 +59,7 @@ import {
 import { precoEfetivo, promocaoValendo } from "../lib/promocao";
 import {
   FORMAS_META,
+  nomeDaForma,
   trocoDoPagamento,
   faltaNoPagamento,
   problemaNoPagamento,
@@ -177,6 +182,7 @@ export const PDV: React.FC = () => {
   );
   const [gravando, setGravando] = useState(false);
   const [ultima, setUltima] = useState<Venda | null>(null);
+  const [trocoDaUltima, setTrocoDaUltima] = useState(0);
   const [pedindoNota, setPedindoNota] = useState(false);
   const [devolvendo, setDevolvendo] = useState(false);
 
@@ -258,9 +264,33 @@ export const PDV: React.FC = () => {
    * achou nada: um produto que se chama "3 em 1" continua sendo o produto.
    */
   const frase = useMemo(
-    () => (sugestoes.length ? { itens: [], duvida: "", falta: "" } : lerFrase(termo, produtos)),
+    (): VendaEscrita => (sugestoes.length ? { itens: [], duvida: "" } : lerVenda(termo, produtos)),
     [sugestoes, termo, produtos]
   );
+  const favoritos = useMemo(() => maisVendidos(vendas, produtos), [vendas, produtos]);
+  /** Quanto desta venda vai no Pix: na dividida, só a parte dele */
+  const noPix = dividido
+    ? parcelas.filter((x) => x.forma === "pix").reduce((s, x) => s + (Number(x.valor) || 0), 0)
+    : forma === "pix"
+      ? total
+      : 0;
+
+  /*
+   * No celular o fechamento fica abaixo do carrinho, e com cinco itens some
+   * da tela. A barra leva até ele e sai da frente quando ele aparece.
+   */
+  const contaRef = useRef<HTMLDivElement>(null);
+  const [contaNaTela, setContaNaTela] = useState(false);
+  useEffect(() => {
+    const alvo = contaRef.current;
+    if (!alvo || typeof IntersectionObserver === "undefined") return;
+    const olho = new IntersectionObserver(([e]) => setContaNaTela(e.isIntersecting), {
+      rootMargin: "0px 0px -170px 0px",
+    });
+    olho.observe(alvo);
+    return () => olho.disconnect();
+  }, []);
+
   /** A primeira forma que ainda não está na venda dividida */
   const formaLivre = FORMAS.map((f) => f.k).find((k) => !parcelas.some((p) => p.forma === k));
 
@@ -283,7 +313,14 @@ export const PDV: React.FC = () => {
     }
   };
 
-  const lancarFrase = () => frase.itens.forEach((x) => addProduto(x.produto, x.quantidade));
+  const lancarFrase = () => {
+    frase.itens.forEach((x) => addProduto(x.produto, x.quantidade));
+    if (frase.forma) {
+      setParcelas([]);
+      setForma(frase.forma);
+      setRecebido(frase.recebido);
+    }
+  };
 
   /** `bruto` vem da câmera; sem ele, lê o que está digitado no campo */
   const lerCodigo = (bruto?: string) => {
@@ -499,6 +536,9 @@ export const PDV: React.FC = () => {
     setDesconto(0);
     setRecebido(undefined);
     setParcelas([]);
+    // A forma da venda anterior ficava marcada, e o próximo cliente pagava em
+    // papel numa venda registrada como Pix: falta no banco, sobra na gaveta.
+    setForma("dinheiro");
     setClienteId("");
     setTrouxe({});
     setTermo("");
@@ -651,10 +691,10 @@ export const PDV: React.FC = () => {
       }
 
       setUltima(gravada);
+      setTrocoDaUltima(troco);
       limpar();
-      aviso.sucesso(
-        troco > 0 ? `Venda registrada. Troco: ${brl(troco)}` : "Venda registrada."
-      );
+      // No celular quem fechou está lá embaixo, e o troco aparece em cima.
+      window.scrollTo(0, 0);
     } catch (e) {
       aviso.erro(
         "Não foi possível fechar a venda:\n\n" +
@@ -734,12 +774,13 @@ export const PDV: React.FC = () => {
         title="Vender"
         subtitle={
           sessao
-            ? "Leia o código ou digite o nome — F2 fecha, F3 consulta preço, F4 limpa"
+            ? /* Celular não tem F2: ali a linha só empurrava o carrinho para baixo */
+              <span className="hidden lg:inline">Leia o código ou digite o nome — F2 fecha, F3 consulta preço, F4 limpa</span>
             : "Caixa fechado — abra o caixa para a venda entrar no fechamento do dia"
         }
         action={
           <div className="flex flex-wrap gap-2">
-            {ultima && (
+            {ultima && itens.length > 0 && (
               <button className="btn-secondary" onClick={() => imprimir(ultima)}>
                 <Printer size={18} /> Cupom da venda {ultima.numero}
               </button>
@@ -750,7 +791,7 @@ export const PDV: React.FC = () => {
               lista de vendas antigas com botão de emitir seria o caminho
               mais curto para emitir a nota errada.
             */}
-            {ultima && (
+            {ultima && itens.length > 0 && (
               <BotaoNota venda={ultima} nota={notaDaVenda(notas, ultima.id)} onPedir={pedirNota} />
             )}
             <button className="btn-secondary" onClick={segurarVenda}>
@@ -858,6 +899,12 @@ export const PDV: React.FC = () => {
                         </span>
                       </p>
                     ))}
+                    {frase.forma && (
+                      <p className="border-t border-linha pt-2 text-sm text-tinta">
+                        Pagamento: {nomeDaForma(frase.forma)}
+                        {frase.recebido !== undefined && `, recebido ${brl(frase.recebido)}`}
+                      </p>
+                    )}
                     <button className="btn-primary mt-2 w-full" onClick={lancarFrase}>
                       <Plus size={16} /> Lançar tudo
                     </button>
@@ -929,7 +976,44 @@ export const PDV: React.FC = () => {
             </button>
           )}
 
-          {itens.length === 0 ? (
+          {/* Os que mais saem, a um toque. Ficam sempre no mesmo lugar, acima
+              do carrinho: botão que desce a cada item lançado é toque errado
+              com a fila andando. */}
+          {termo.trim() === "" && favoritos.length > 0 && (
+            <div className="mais-vendidos mb-3" role="group" aria-label="Mais vendidos">
+              {favoritos.map((p) => {
+                const noCarrinho = itens
+                  .filter((x) => x.produtoId === p.id)
+                  .reduce((s, x) => s + (Number(x.quantidade) || 0), 0);
+                return (
+                  <button key={p.id} className="card" onClick={() => addProduto(p)}>
+                    <span className="nome">{p.nome}</span>
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="valor font-semibold">
+                        {brl(precoEfetivo(p))}
+                        {p.porPeso && "/kg"}
+                      </span>
+                      {noCarrinho > 0 && <b className="quantos">{noCarrinho.toLocaleString("pt-BR")}</b>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {itens.length === 0 && ultima ? (
+            <VendaFechada
+              venda={ultima}
+              troco={trocoDaUltima}
+              onImprimir={() => imprimir(ultima)}
+              onWhatsapp={() => {
+                const c = clientes.find((x) => x.id === ultima.clienteId);
+                abrirWhatsapp(txt(c?.telefone), mensagemDaVenda(ultima, config, c));
+              }}
+            >
+              <BotaoNota venda={ultima} nota={notaDaVenda(notas, ultima.id)} onPedir={pedirNota} />
+            </VendaFechada>
+          ) : itens.length === 0 ? (
             <EmptyState
               icon={<ShoppingCart size={48} />}
               title="Carrinho vazio"
@@ -941,7 +1025,7 @@ export const PDV: React.FC = () => {
                 const prod = produtos.find((p) => p.id === item.produtoId);
                 const val = prod ? situacaoValidade(prod) : "sem_validade";
                 return (
-                  <div key={i} className="card linha-card !p-3">
+                  <div key={i} className="card linha-card !gap-x-2 !p-3">
                     <div className="linha-card-info">
                       <p className="flex items-center gap-1.5 font-semibold text-slate-800">
                         <span className="truncate">{item.descricao}</span>
@@ -1040,7 +1124,7 @@ export const PDV: React.FC = () => {
         </div>
 
         {/* ---------- Fechamento ---------- */}
-        <div className="card conta lg:sticky lg:top-4 lg:self-start">
+        <div ref={contaRef} className="card conta scroll-mt-24 lg:sticky lg:top-4 lg:self-start">
           <div className="mb-3 flex items-baseline justify-between">
             <span className="text-sm text-slate-500">
               {itens.length} item(ns)
@@ -1101,6 +1185,23 @@ export const PDV: React.FC = () => {
                     value={recebido}
                     onChange={setRecebido}
                   />
+                  {total > 0 && (
+                    <div className="cedulas mt-2 grid gap-2">
+                      {[total, ...entregasProvaveis(total)].map((v, i) => (
+                        <button
+                          key={v}
+                          type="button"
+                          aria-pressed={recebido === v}
+                          className={`valor rounded-lg border px-1 py-2.5 text-sm font-semibold ${
+                            recebido === v ? "border-tinta bg-tinta text-cartao" : "border-linha text-tinta"
+                          }`}
+                          onClick={() => setRecebido(v)}
+                        >
+                          {i === 0 ? "Exato" : v}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {recebido !== undefined && (
                     <p
                       className={`mt-1 text-lg font-bold ${
@@ -1257,6 +1358,10 @@ export const PDV: React.FC = () => {
             </div>
           )}
 
+          {itens.length > 0 && noPix > 0 && (
+            <PixDaVenda chave={config.chavePix} valor={noPix} loja={config.nomeLoja} />
+          )}
+
           {clientes.length > 0 && (
             <div className="mb-3">
               <label className="label">Cliente (opcional)</label>
@@ -1292,6 +1397,16 @@ export const PDV: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {itens.length > 0 && !contaNaTela && (
+        <button
+          className="barra-receber no-print lg:hidden"
+          onClick={() => contaRef.current?.scrollIntoView({ block: "start" })}
+        >
+          <span className="valor">{brl(total)}</span>
+          <span>Receber</span>
+        </button>
+      )}
     </div>
   );
 };
