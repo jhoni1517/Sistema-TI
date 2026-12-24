@@ -193,6 +193,9 @@ O Balcão, descrito acima, é o padrão. Em Configurações a pessoa pode trocar
 desenho inteiro por Ateliê, Raio-X, Bancada, Cartaz ou Talão. Vale por
 aparelho e não sobe para a nuvem.
 
+- **Menu em cinco áreas** (`lib/menu.ts`): Balcão, Bancada, Estoque, Dinheiro e
+  Loja. Tela nova entra no `nav` do Layout com a sua área; não se cria uma
+  sexta. No celular a área fica na barra de baixo e as telas dela no alto.
 - A lista mora em `lib/modelos.ts`; as cores e formas, em `src/modelos.css`.
 - **Modelo não é cor.** Cada um tem letra, forma, menu e uma peça própria (o
   mostrador do Painel e do Caixa). Só repintar já foi tentado e recusado.

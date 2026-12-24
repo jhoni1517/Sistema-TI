@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { AvisoDePix } from "./AvisoDePix";
 import { CaixaFechado } from "./CaixaFechado";
-import { BarraDoModelo } from "./BarraDoModelo";
-import { modeloValido } from "../lib/modelos";
-import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
+import { BarraDasAreas, ICONE_DA_AREA, TelasDaArea } from "./BarraDasAreas";
+import { agruparPorArea, areaAberta, type Area } from "../lib/menu";
+import { Link, NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { BuscaGlobal } from "./BuscaGlobal";
 import { AvisoAssinatura } from "./AvisoAssinatura";
 import {
@@ -55,17 +55,19 @@ import { temModulo, vocabulario, RAMO_META, type Modulo } from "../lib/ramos";
  */
 const nav: Array<{
   to: string;
+  /** Em qual das cinco áreas a tela mora (lib/menu.ts) */
+  area: Area;
   label: string;
   icon: typeof LayoutDashboard;
   end?: boolean;
   recurso: string;
   modulo?: Modulo;
 }> = [
-  { to: "/", label: "Painel", icon: LayoutDashboard, end: true, recurso: "*" },
-  { to: "/ordens", label: "Ordens de Serviço", icon: Wrench, recurso: "os", modulo: "os" },
-  { to: "/bancada", label: "Modo bancada", icon: Timer, recurso: "os", modulo: "os" },
-  { to: "/tabela", label: "Tabela de serviços", icon: Tags, recurso: "os", modulo: "os" },
-  { to: "/orcamentos-site", label: "Orçamentos do site", icon: Globe, recurso: "os", modulo: "os" },
+  { to: "/", area: "loja", label: "Painel", icon: LayoutDashboard, end: true, recurso: "*" },
+  { to: "/ordens", area: "bancada", label: "Ordens de Serviço", icon: Wrench, recurso: "os", modulo: "os" },
+  { to: "/bancada", area: "bancada", label: "Modo bancada", icon: Timer, recurso: "os", modulo: "os" },
+  { to: "/tabela", area: "bancada", label: "Tabela de serviços", icon: Tags, recurso: "os", modulo: "os" },
+  { to: "/orcamentos-site", area: "bancada", label: "Orçamentos do site", icon: Globe, recurso: "os", modulo: "os" },
   /*
    * "Vender", e não "Frente de caixa".
    *
@@ -75,26 +77,26 @@ const nav: Array<{
    * confere, sangria). Um verbo e um substantivo separam melhor que dois
    * nomes que dividem a mesma palavra.
    */
-  { to: "/pdv", label: "Vender", icon: ShoppingCart, recurso: "caixa", modulo: "pdv" },
-  { to: "/mesas", label: "Comandas", icon: Utensils, recurso: "caixa", modulo: "mesas" },
-  { to: "/cozinha", label: "Cozinha", icon: ChefHat, recurso: "caixa", modulo: "producao" },
-  { to: "/entrega", label: "Entrega", icon: Bike, recurso: "caixa", modulo: "delivery" },
-  { to: "/agenda", label: "Agenda", icon: CalendarDays, recurso: "*" },
+  { to: "/pdv", area: "balcao", label: "Vender", icon: ShoppingCart, recurso: "caixa", modulo: "pdv" },
+  { to: "/mesas", area: "balcao", label: "Comandas", icon: Utensils, recurso: "caixa", modulo: "mesas" },
+  { to: "/cozinha", area: "balcao", label: "Cozinha", icon: ChefHat, recurso: "caixa", modulo: "producao" },
+  { to: "/entrega", area: "balcao", label: "Entrega", icon: Bike, recurso: "caixa", modulo: "delivery" },
+  { to: "/agenda", area: "loja", label: "Agenda", icon: CalendarDays, recurso: "*" },
   // Sem `modulo`: rotina do dia serve a qualquer loja, e o próprio
   // ramos.ts diz que módulo que todo mundo usa não precisa de interruptor.
-  { to: "/checklist", label: "Checklist diário", icon: ListChecks, recurso: "*" },
-  { to: "/clientes", label: "Clientes", icon: Users, recurso: "clientes" },
-  { to: "/estoque", label: "Estoque", icon: Package, recurso: "estoque" },
-  { to: "/trocas", label: "Trocas com fornecedor", icon: PackageX, recurso: "estoque", modulo: "os" },
-  { to: "/caixa", label: "Caixa", icon: Wallet, recurso: "caixa" },
-  { to: "/a-receber", label: "A Receber (Fiado)", icon: HandCoins, recurso: "fiado" },
-  { to: "/contas", label: "Contas a Pagar", icon: Receipt, recurso: "caixa" },
-  { to: "/renda", label: "Renda fixa", icon: PiggyBank, recurso: "caixa" },
-  { to: "/relatorios", label: "Relatórios", icon: BarChart3, recurso: "relatorios" },
+  { to: "/checklist", area: "loja", label: "Checklist diário", icon: ListChecks, recurso: "*" },
+  { to: "/clientes", area: "balcao", label: "Clientes", icon: Users, recurso: "clientes" },
+  { to: "/estoque", area: "estoque", label: "Estoque", icon: Package, recurso: "estoque" },
+  { to: "/trocas", area: "estoque", label: "Trocas com fornecedor", icon: PackageX, recurso: "estoque", modulo: "os" },
+  { to: "/caixa", area: "dinheiro", label: "Caixa", icon: Wallet, recurso: "caixa" },
+  { to: "/a-receber", area: "dinheiro", label: "A Receber (Fiado)", icon: HandCoins, recurso: "fiado" },
+  { to: "/contas", area: "dinheiro", label: "Contas a Pagar", icon: Receipt, recurso: "caixa" },
+  { to: "/renda", area: "dinheiro", label: "Renda fixa", icon: PiggyBank, recurso: "caixa" },
+  { to: "/relatorios", area: "dinheiro", label: "Relatórios", icon: BarChart3, recurso: "relatorios" },
   // Só o dono: nenhum outro papel tem o recurso "auditoria".
-  { to: "/auditoria", label: "Auditoria", icon: ShieldAlert, recurso: "auditoria" },
-  { to: "/assinatura", label: "Assinatura", icon: CreditCard, recurso: "config" },
-  { to: "/config", label: "Configurações", icon: Settings, recurso: "config" },
+  { to: "/auditoria", area: "loja", label: "Auditoria", icon: ShieldAlert, recurso: "auditoria" },
+  { to: "/assinatura", area: "loja", label: "Assinatura", icon: CreditCard, recurso: "config" },
+  { to: "/config", area: "loja", label: "Configurações", icon: Settings, recurso: "config" },
 ];
 
 export const Layout: React.FC<{
@@ -181,11 +183,12 @@ export const Layout: React.FC<{
     .concat(
       // Só quem administra o sistema enxerga o painel de lojas
       sessao?.perfil?.super_admin
-        ? [{ to: "/lojas", label: "Lojas assinantes", icon: Building2, recurso: "*" }]
+        ? [{ to: "/lojas", area: "loja", label: "Lojas assinantes", icon: Building2, recurso: "*" }]
         : []
     );
 
-  const comModelo = modeloValido(config.modelo) !== "balcao";
+  const areas = agruparPorArea(itens);
+  const area = areaAberta(areas, local.pathname);
 
   return (
     <div
@@ -263,26 +266,55 @@ export const Layout: React.FC<{
         </div>
 
         <nav className="flex-1 space-y-1 p-3">
-          {itens.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-3 text-base font-medium transition-colors lg:py-2.5 lg:text-sm ${
-                  isActive
-                    ? "bg-brand-600 text-white"
-                    : "text-menu-texto hover:bg-menu-2 hover:text-white"
-                }`
-              }
-            >
-              {/* Altura e largura pelo CSS vencem o width/height que o ícone
-                  escreve como atributo, então ele cresce junto com a letra. */}
-              <item.icon className="h-5 w-5 shrink-0 lg:h-[18px] lg:w-[18px]" />
-              {item.label}
-            </NavLink>
-          ))}
+          {/* No computador: as áreas, e só a aberta mostra as telas dela.
+              No celular a gaveta é o índice inteiro, com a área de título. */}
+          {areas.map((a) => {
+            const Icone = ICONE_DA_AREA[a.k];
+            const aberta = a.k === area?.k;
+            const sozinha = a.itens.length === 1;
+            return (
+              <div key={a.k} className="menu-area">
+                <p className="px-3 pb-1 pt-4 text-sm font-semibold text-menu-suave lg:hidden">{a.nome}</p>
+                <Link
+                  to={a.itens[0].to}
+                  aria-current={aberta && sozinha ? "page" : undefined}
+                  className={`hidden items-center gap-3 rounded-lg px-3 py-3 text-base font-semibold transition-colors lg:flex ${
+                    aberta && sozinha
+                      ? "bg-brand-600 text-white"
+                      : aberta
+                        ? "text-white"
+                        : "text-menu-texto hover:bg-menu-2 hover:text-white"
+                  }`}
+                >
+                  <Icone className="h-5 w-5 shrink-0" />
+                  {a.nome}
+                </Link>
+                <div className={aberta && !sozinha ? "lg:mb-2 lg:ml-5 lg:border-l lg:border-menu-3 lg:pl-2" : "lg:hidden"}>
+                  {a.itens.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onClick={() => setOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-lg px-3 py-3 text-base font-medium transition-colors lg:py-2 lg:text-sm ${
+                          isActive
+                            ? "bg-brand-600 text-white"
+                            : "text-menu-texto hover:bg-menu-2 hover:text-white"
+                        }`
+                      }
+                    >
+                      {/* Altura e largura pelo CSS vencem o width/height que o
+                          ícone escreve como atributo, então ele cresce junto
+                          com a letra. */}
+                      <item.icon className="h-5 w-5 shrink-0 lg:hidden" />
+                      {item.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </nav>
 
         {/* mt-auto em vez de absolute bottom-0: numa tela baixa o bloco
@@ -426,6 +458,7 @@ export const Layout: React.FC<{
         {/* A chave é a rota: sem ela o React reaproveita o nó e a animação
             não roda de novo, então só a primeira troca de tela teria
             transição. */}
+        <TelasDaArea area={area} caminho={local.pathname} />
         <main
           key={local.pathname}
           /* A folga de baixo respeita a barra do sistema: sem ela, o último
@@ -433,7 +466,7 @@ export const Layout: React.FC<{
           className="entra-pagina flex-1 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:p-8">
           <Outlet />
         </main>
-        {comModelo && <BarraDoModelo itens={itens} />}
+        <BarraDasAreas areas={areas} aberta={area?.k} />
       </div>
 
       <BuscaGlobal aberto={busca} onClose={() => setBusca(false)} />

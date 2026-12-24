@@ -112,13 +112,19 @@
    último botão da tela fica atrás dela. */
 .barra-modelo { position: fixed; z-index: 25; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding-bottom: env(safe-area-inset-bottom, 0px); background: rgb(var(--menu)); }
 .barra-modelo a { min-height: 58px; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 14px; font-weight: 600; line-height: 1.1; color: rgb(var(--menu-texto)); }
-@media (min-width: 1024px) { .barra-modelo { display: none; } }
+.barra-modelo a[aria-current] { background: rgb(var(--sinal)); color: rgb(var(--sinal-tinta)); }
+/* As telas da mesma área, no alto do celular */
+.telas-area { position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 8px 12px 0; }
+.telas-area::-webkit-scrollbar { display: none; }
+.telas-area a { flex: none; min-height: 44px; display: flex; align-items: center; padding: 0 12px; font-weight: 600; color: rgb(var(--tinta-suave)); border-bottom: 3px solid transparent; }
+.telas-area a[aria-current] { color: rgb(var(--tinta)); border-bottom-color: rgb(var(--sinal)); }
+@media (min-width: 1024px) { .barra-modelo, .telas-area { display: none; } }
 @media (max-width: 1023px) {
-  :root[data-modelo] [data-rota] main { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
-  :root[data-modelo] .pilha-de-avisos { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
-  :root[data-modelo] [data-rota] .sticky.bottom-4 { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  [data-rota] main { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+  :root .pilha-de-avisos { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  [data-rota] .sticky.bottom-4 { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 }
-@media (min-width: 640px) { :root[data-modelo] .pilha-de-avisos { bottom: auto; } }
+@media (min-width: 640px) { :root .pilha-de-avisos { bottom: auto; } }
 
 .mostrador { margin-bottom: 1.5rem; }
 .mostrador-selo { min-height: 44px; padding: 0 16px; font-weight: 600; border-radius: var(--raio); }
@@ -382,3 +388,11 @@
   .barra-modelo, .mostrador { display: none !important; }
   /* O fundo fica como está: forçar branco aqui deixava letra clara em papel branco */
 }
+
+/* Cinco palavras numa tela de 360px: a letra da barra cede antes de encostar na vizinha. */
+:root[data-modelo="atelie"] .barra-modelo a { font-size: min(1rem, 3.9vw); }
+:root[data-modelo="raiox"] .barra-modelo a { font-size: min(15px, 3.8vw); }
+:root[data-modelo="cartaz"] .barra-modelo a { font-size: min(1.2rem, 4.1vw); letter-spacing: 0; }
+/* No Talão a faixa fica em cima da mesa azul, e não na folha */
+:root[data-modelo="talao"] .telas-area a { color: rgb(var(--menu-suave)); }
+:root[data-modelo="talao"] .telas-area a[aria-current] { color: #fff; border-bottom-color: #ffc4d3; }
