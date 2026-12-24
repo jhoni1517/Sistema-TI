@@ -29,7 +29,7 @@ describe("ramos", () => {
   it("ramo inventado não derruba a tela", () => {
     expect(ramoDe("padaria")).toBe("assistencia");
     expect(() => vocabulario("padaria")).not.toThrow();
-    expect(temModulo("padaria", "pdv")).toBe(false);
+    expect(temModulo("padaria", "mesas")).toBe(false);
   });
 
   it("quem conserta tem ordem de serviço e rastreio; quem vende, não", () => {
@@ -87,8 +87,9 @@ describe("ramos", () => {
     expect(checklistDoRamo("pizzaria").length).toBeGreaterThan(0);
   });
 
-  it("assistência não tem PDV: lá a venda nasce da OS, não do balcão", () => {
-    expect(temModulo("assistencia", "pdv")).toBe(false);
+  it("assistência vende acessório no balcão; oficina de motores, não", () => {
+    expect(temModulo("assistencia", "pdv")).toBe(true);
+    expect(temModulo("motores", "pdv")).toBe(false);
   });
 
   it("mesa e fila de preparo são só da pizzaria", () => {
@@ -300,7 +301,8 @@ describe("plano contratado", () => {
 
   it("ramo inventado no banco não vira passe livre", () => {
     expect(ramoQueVale("tudo", false)).toBe("assistencia");
-    expect(temModulo(ramoQueVale("tudo", false), "pdv")).toBe(false);
+    expect(temModulo(ramoQueVale("tudo", false), "mesas")).toBe(false);
+    expect(temModulo(ramoQueVale("tudo", false), "delivery")).toBe(false);
   });
 
   it("cada plano entrega algo que nenhum outro entrega", () => {

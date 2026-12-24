@@ -164,7 +164,9 @@ export const RAMO_META: Record<Ramo, RamoMeta> = {
       aparelho: "Aparelho",
       aparelhoPlural: "Aparelhos",
     },
-    modulos: ["os", "rastreio"],
+    // Conserto se recebe na OS, mas cabo, capa e película saem no balcão. Sem
+    // o Vender, essa venda era digitada à mão no Caixa.
+    modulos: ["os", "rastreio", "pdv"],
     recursos: ["imei", "senhaAparelho", "garantia", "seminovos"],
     aparelhos: ["Celular", "Notebook", "PC", "Tablet", "Impressora", "Console", "Outro"],
     checklist: [

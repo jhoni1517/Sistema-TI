@@ -28,6 +28,7 @@ import { deltasApos, moverTodos, avisoDeEstoqueParado, faltaNoEstoque, avisoDeFa
 import { problemaParaNumerar } from "../lib/numeracao";
 import { printHTML } from "../lib/print";
 import { reciboPDV } from "../lib/recibo";
+import { lerFrase } from "../lib/frase";
 import { sessaoAberta as achaSessaoAberta } from "../lib/caixa";
 import {
   lerEtiqueta,
@@ -252,6 +253,14 @@ export const PDV: React.FC = () => {
   const troco = dividido ? trocoDoPagamento(total, parcelas) : trocoDe(total, recebido);
   const falta = dividido ? faltaNoPagamento(total, parcelas) : faltaPara(total, recebido);
   const sugestoes = useMemo(() => sugerirProdutos(produtos, termo), [produtos, termo]);
+  /**
+   * "2 cabo 1 capa" escrito de uma vez. Só entra quando a busca comum não
+   * achou nada: um produto que se chama "3 em 1" continua sendo o produto.
+   */
+  const frase = useMemo(
+    () => (sugestoes.length ? { itens: [], duvida: "", falta: "" } : lerFrase(termo, produtos)),
+    [sugestoes, termo, produtos]
+  );
   /** A primeira forma que ainda não está na venda dividida */
   const formaLivre = FORMAS.map((f) => f.k).find((k) => !parcelas.some((p) => p.forma === k));
 
@@ -273,6 +282,8 @@ export const PDV: React.FC = () => {
       aviso.alerta(`${p.nome} está sem estoque. A venda passa, mas o saldo fica negativo.`);
     }
   };
+
+  const lancarFrase = () => frase.itens.forEach((x) => addProduto(x.produto, x.quantidade));
 
   /** `bruto` vem da câmera; sem ele, lê o que está digitado no campo */
   const lerCodigo = (bruto?: string) => {
@@ -326,6 +337,11 @@ export const PDV: React.FC = () => {
     const p = buscarProduto(produtos, t) || buscarProduto(produtos, apenasDigitos(t));
     if (p) return addProduto(p);
     if (sugestoes.length === 1) return addProduto(sugestoes[0]);
+    // A câmera entrega um código, nunca uma frase.
+    if (bruto === undefined && frase.itens.length) return lancarFrase();
+    // "Nada encontrado, cadastre" seria mentira: o produto existe, são dois.
+    if (frase.duvida) return aviso.alerta(`"${frase.duvida}" serve para mais de um produto. Escreva o modelo também.`);
+    if (frase.falta) return aviso.alerta(`Não achei "${frase.falta}". O resto da frase existe: confira esse nome no Estoque.`);
     aviso.alerta(`Nada encontrado para "${t}". Cadastre em Estoque ou use item avulso.`);
   };
 
@@ -813,7 +829,7 @@ export const PDV: React.FC = () => {
               <input
                 ref={buscaRef}
                 className="input !py-3 pl-11 pr-12 text-base"
-                placeholder="Código de barras, nome ou SKU"
+                placeholder="Código, nome ou: 2 cabo 1 capa"
                 value={termo}
                 onChange={(e) => setTermo(e.target.value)}
                 onKeyDown={(e) => {
@@ -830,6 +846,33 @@ export const PDV: React.FC = () => {
 
             {termo.trim() !== "" && (
               <div className="mt-2 space-y-1">
+                {frase.itens.length > 0 && (
+                  <div className="border border-linha p-3">
+                    {frase.itens.map((x, i) => (
+                      <p key={i} className="flex justify-between gap-3 py-1 text-sm text-tinta">
+                        <span className="min-w-0">
+                          {x.quantidade} {x.produto.porPeso ? "kg de" : "x"} {x.produto.nome}
+                        </span>
+                        <span className="valor shrink-0">
+                          {brl(subtotalItem(itemDoProduto(x.produto, x.quantidade)))}
+                        </span>
+                      </p>
+                    ))}
+                    <button className="btn-primary mt-2 w-full" onClick={lancarFrase}>
+                      <Plus size={16} /> Lançar tudo
+                    </button>
+                  </div>
+                )}
+                {frase.falta && (
+                  <p className="px-3 py-2 text-sm text-tinta">
+                    Não achei &quot;{frase.falta}&quot;. O resto da frase existe: confira esse nome no Estoque.
+                  </p>
+                )}
+                {frase.duvida && (
+                  <p className="px-3 py-2 text-sm text-tinta">
+                    &quot;{frase.duvida}&quot; serve para mais de um produto. Escreva o modelo também.
+                  </p>
+                )}
                 {sugestoes.map((p) => (
                   <button
                     key={p.id}
