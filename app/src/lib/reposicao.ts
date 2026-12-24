@@ -178,3 +178,16 @@ export function mensagemDePedido(lista: Reposicao[], nomeLoja: string): string {
     "Confirma disponibilidade e prazo, por favor."
   );
 }
+
+/**
+ * O prazo em palavras, para a linha do produto no Estoque.
+ *
+ * Produto já zerado devolve vazio: a quantidade ao lado já diz, e "acaba em
+ * 0 dias" embaixo de um zero só ocupa a linha. Arredonda para BAIXO, porque
+ * prometer um dia a mais é o cliente na frente e a prateleira vazia.
+ */
+export const textoDeQuantoDura = (r?: Pick<Reposicao, "diasAteAcabar" | "zerado">): string => {
+  if (!r || r.zerado || !Number.isFinite(r.diasAteAcabar)) return "";
+  const d = Math.floor(r.diasAteAcabar);
+  return d < 1 ? "acaba hoje" : d === 1 ? "acaba em 1 dia" : `acaba em ${d} dias`;
+};

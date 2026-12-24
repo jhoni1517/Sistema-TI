@@ -4,6 +4,7 @@ import {
   custoDaReposicao,
   minimoSugerido,
   mensagemDePedido,
+  textoDeQuantoDura,
 } from "./reposicao";
 import type { Produto, Venda } from "./types";
 
@@ -206,5 +207,18 @@ describe("mensagem para o fornecedor", () => {
       hoje: "2026-07-10",
     });
     expect(/\p{Extended_Pictographic}/u.test(mensagemDePedido(r, "Loja"))).toBe(false);
+  });
+});
+
+describe("quanto dura, na linha do produto", () => {
+  it("arredonda para baixo e concorda o plural", () => {
+    expect(textoDeQuantoDura({ diasAteAcabar: 5.9, zerado: false })).toBe("acaba em 5 dias");
+    expect(textoDeQuantoDura({ diasAteAcabar: 1.2, zerado: false })).toBe("acaba em 1 dia");
+    expect(textoDeQuantoDura({ diasAteAcabar: 0.4, zerado: false })).toBe("acaba hoje");
+  });
+  it("cala no que já acabou, no que não sai e no que tem de sobra", () => {
+    expect(textoDeQuantoDura({ diasAteAcabar: -2, zerado: true })).toBe("");
+    expect(textoDeQuantoDura({ diasAteAcabar: Infinity, zerado: false })).toBe("");
+    expect(textoDeQuantoDura(undefined)).toBe("");
   });
 });

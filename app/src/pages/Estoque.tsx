@@ -6,7 +6,7 @@ import { Etiquetas } from "../components/Etiquetas";
 import { EntradaNota } from "../components/EntradaNota";
 import { Inventario } from "../components/Inventario";
 import { Reposicao } from "../components/Reposicao";
-import { minimoSugerido } from "../lib/reposicao";
+import { minimoSugerido, sugestaoDeCompra, textoDeQuantoDura } from "../lib/reposicao";
 import { avisoDeEstoqueQueSubiu } from "../lib/estoque";
 import { aoApagarProduto, textoDaConfirmacao } from "../lib/exclusao";
 import { Plus, Search, Package, Pencil, Trash2, AlertTriangle, TrendingUp, FolderTree, FolderPlus, CornerDownRight, Truck, FileQuestion, Wrench, CalendarX, Tag, ClipboardCheck, ShoppingBasket, Store, FileText } from "lucide-react";
@@ -87,6 +87,12 @@ export const Estoque: React.FC = () => {
       .sort((a, b) => txt(a.nome).localeCompare(txt(b.nome)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [produtos, busca, soBaixo, categorias]);
+
+  /** Quem acaba logo, pelo que saiu de verdade e não pelo mínimo do cadastro */
+  const dura = useMemo(
+    () => new Map(sugestaoDeCompra(produtos, vendas, { ordens }).map((x) => [x.produtoId, textoDeQuantoDura(x)])),
+    [produtos, vendas, ordens]
+  );
 
   const cotacoesAbertas = useMemo(
     () => cotacoes.filter((c) => c.status === "aberta" || c.status === "respondida").length,
@@ -399,6 +405,9 @@ export const Estoque: React.FC = () => {
                           {p.quantidade}
                           {baixo && <AlertTriangle size={12} />}
                         </span>
+                      )}
+                      {dura.get(p.id) && (
+                        <span className="mt-1 block whitespace-nowrap text-xs text-tinta">{dura.get(p.id)}</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right text-slate-500">{brl(p.custo)}</td>

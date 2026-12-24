@@ -17,6 +17,10 @@ Na tela de vender, escreva "2 cabo 1 capa", confira a linha e lance tudo de uma 
 Rota: /pdv
 Módulo: pdv
 
+## 2026-12-24 · O Estoque avisa quando vai acabar
+Embaixo da quantidade aparece "acaba em 5 dias", pela conta do que saiu no último mês. Dá tempo de comprar antes de faltar.
+Rota: /estoque
+
 ## 2026-12-24 · Visual novo e menu de 5 lugares
 Balcão, Bancada, Estoque, Dinheiro e Loja: tudo a dois toques. Preferia o antigo? Volte em Configurações, em Aparência.
 Rota: /config
