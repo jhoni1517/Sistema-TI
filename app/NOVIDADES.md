@@ -12,6 +12,10 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Menu em cinco áreas
+Balcão, Bancada, Estoque, Dinheiro e Loja. No celular ficam embaixo, perto do dedo, e as outras telas de cada área aparecem no alto.
+Rota: /
+
 ## 2026-12-24 · Resumo do dia ao fechar o caixa
 Fechou, aparece quanto entrou, o lucro, se a gaveta bateu e o que ficou fiado. Dá para mandar pelo WhatsApp.
 Rota: /caixa

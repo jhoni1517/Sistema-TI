@@ -723,4 +723,5 @@ body {
 /* Total e "Receber" ao alcance do dedo enquanto o fechamento está fora da tela */
 .barra-receber { position: fixed; z-index: 24; inset: auto 12px calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: space-between; min-height: 58px; padding: 0 20px; border-radius: 12px; background: rgb(var(--tinta)); color: rgb(var(--cartao)); font-size: 1.25rem; font-weight: 700; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); }
 @media (min-width: 1024px) { .barra-receber { display: none; } }
-@media (max-width: 1023px) { :root[data-modelo] .barra-receber { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
+/* Acima da barra das áreas, que é fixa no mesmo canto e cobria o botão */
+@media (max-width: 1023px) { .barra-receber { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
