@@ -27,6 +27,8 @@ import { BackupAutomatico } from "../components/BackupAutomatico";
 import { AreaDoClienteLoja } from "../components/AreaDoClienteLoja";
 import { CredencialPix } from "../components/CredencialPix";
 import { CredencialFiscal } from "../components/CredencialFiscal";
+import { EscolhaDeModelo } from "../components/EscolhaDeModelo";
+import { modeloValido } from "../lib/modelos";
 import type { Config as ConfigType } from "../lib/types";
 
 export const Config: React.FC = () => {
@@ -926,6 +928,16 @@ export const Config: React.FC = () => {
       <div className="card mb-5">
         <h3 className="mb-4 flex items-center gap-2 font-bold text-slate-700"><Palette size={18} /> Aparência</h3>
 
+        <label className="label">Modelo de tela</label>
+        <p className="mb-2 text-sm text-slate-500">
+          Troca o visual inteiro, na hora, só neste aparelho. Toque para experimentar; o Balcão está sempre aqui para voltar.
+        </p>
+        <EscolhaDeModelo atual={config.modelo} onEscolher={(modelo) => setAparencia({ modelo })} />
+
+        {/* Os outros modelos trazem o próprio fundo e a própria cor: deixar
+            os botões à vista sem efeito faria parecer que quebraram. */}
+        {modeloValido(config.modelo) === "balcao" && (
+        <>
         <label className="label">Tema</label>
         <div className="mb-5 grid max-w-md grid-cols-3 gap-2">
           {([
@@ -993,6 +1005,8 @@ export const Config: React.FC = () => {
             );
           })}
         </div>
+        </>
+        )}
         <p className="mt-3 flex items-center gap-1 text-xs text-slate-400"><Percent size={12} /> As mudanças de tema aparecem na hora e valem para este dispositivo.</p>
       </div>
 

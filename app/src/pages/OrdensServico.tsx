@@ -671,8 +671,8 @@ export const OrdensServico: React.FC = () => {
       ) : (
         <div className="space-y-3">
           {lista.map((o) => (
-            <div key={o.id} className="linha-card rounded-md border border-linha bg-cartao p-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-concreto text-tinta-suave">
+            <div key={o.id} className="os-linha linha-card rounded-md border border-linha bg-cartao p-4">
+              <div className="os-icone flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-concreto text-tinta-suave">
                 <Smartphone size={22} />
               </div>
               <div className="linha-card-info">
@@ -683,7 +683,7 @@ export const OrdensServico: React.FC = () => {
                       (docs/DESIGN.md). As cores de status já são apagadas de
                       propósito, para dez delas na lista não virarem borrão. */}
                   <span
-                    className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${OS_STATUS_META[o.status].carimbo}`}
+                    className={`os-status inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${OS_STATUS_META[o.status].carimbo}`}
                   >
                     {OS_STATUS_META[o.status].label}
                   </span>
@@ -741,7 +741,7 @@ export const OrdensServico: React.FC = () => {
                     contêiner flex ele não corta nada, e o nome comprido
                     quebrava em pedaços de duas letras por linha. */}
                 <p className="flex items-center gap-1.5 font-bold text-tinta">
-                  <span className="truncate">{nomeCliente(o.clienteId)}</span>
+                  <span className="os-nome truncate">{nomeCliente(o.clienteId)}</span>
                   {classificacaoDe(cliente(o.clienteId)) !== "normal" && (
                     <span
                       className={`badge shrink-0 ${

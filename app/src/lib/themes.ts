@@ -1,3 +1,4 @@
+import { carregarFontes, dadosDoModelo, escalaDaMarca } from "./modelos";
 // ==== Sistema de temas: modo claro/escuro + cor de destaque ====
 
 export type ModoTema = "auto" | "claro" | "escuro";
@@ -109,15 +110,37 @@ export type Fundo = (typeof FUNDOS)[number]["k"];
 export const fundoValido = (v?: string | null): Fundo =>
   (FUNDOS.find((f) => f.k === v)?.k ?? "balcao") as Fundo;
 
-/** aplica cor de destaque + modo escuro + fundo no documento */
-export const aplicarTema = (corDestaque: string, modo: ModoTema, fundo?: string): void => {
+/**
+ * Aplica a aparência inteira no documento.
+ *
+ * Modelo diferente do Balcão traz a própria cor, o próprio claro/escuro e o
+ * próprio fundo: misturar um com o outro daria letra clara em papel claro.
+ */
+export const aplicarTema = (corDestaque: string, modo: ModoTema, fundo?: string, modelo?: string): void => {
   const root = document.documentElement;
+  const m = dadosDoModelo(modelo);
+  const proprio = m.k !== "balcao";
+  if (proprio) root.setAttribute("data-modelo", m.k);
+  else root.removeAttribute("data-modelo");
+  carregarFontes(m.k);
+
   const f = fundoValido(fundo);
-  if (f === "balcao") root.removeAttribute("data-fundo");
+  if (f === "balcao" || proprio) root.removeAttribute("data-fundo");
   else root.setAttribute("data-fundo", f);
-  const accent = ACCENTS[corDestaque] || ACCENTS.azul;
-  Object.entries(accent.vars).forEach(([shade, rgb]) => {
+  const escala = proprio ? escalaDaMarca(m.marca) : (ACCENTS[corDestaque] || ACCENTS.azul).vars;
+  Object.entries(escala).forEach(([shade, rgb]) => {
     root.style.setProperty(`--brand-${shade}`, rgb);
   });
-  root.classList.toggle("dark", isDark(modo));
+  root.classList.toggle("dark", proprio ? m.escuro : isDark(modo));
+};
+
+/** Cor e claro/escuro que valem agora, para gráfico e canvas que não leem CSS */
+export const aparenciaAtual = (c: {
+  corDestaque?: string;
+  tema?: ModoTema;
+  modelo?: string;
+}): { cor: string; escuro: boolean } => {
+  const m = dadosDoModelo(c.modelo);
+  if (m.k === "balcao") return { cor: accentHex(c.corDestaque), escuro: isDark(c.tema || "claro") };
+  return { cor: m.escuro ? "#f0b27a" : m.marca, escuro: m.escuro };
 };

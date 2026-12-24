@@ -146,6 +146,11 @@
           if (/^(classico|grafite|oficina|lavanda)$/.test(c.fundo || "")) {
             document.documentElement.setAttribute("data-fundo", c.fundo);
           }
+          // O modelo também, pelo mesmo motivo. Ele traz o próprio fundo.
+          if (/^(atelie|raiox|bancada|cartaz|talao)$/.test(c.modelo || "")) {
+            document.documentElement.removeAttribute("data-fundo");
+            document.documentElement.setAttribute("data-modelo", c.modelo);
+          }
           if (c.nomeLoja) document.getElementById("ab-nome").textContent = c.nomeLoja;
           if (c.logoUrl) {
             var m = document.getElementById("ab-marca");

@@ -12,6 +12,10 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Escolha o modelo da sua tela
+Em Configurações, Aparência, há cinco visuais novos: Ateliê, Raio-X, Bancada, Cartaz e Talão. Vale só no aparelho em que você escolher.
+Rota: /config
+
 ## 2026-12-24 · Tela Vender na assistência técnica
 Cabo, capa e película agora saem pela tela Vender: baixa o estoque e entra no caixa sozinho. O conserto continua sendo recebido na OS.
 Rota: /pdv

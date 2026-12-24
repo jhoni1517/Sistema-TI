@@ -34,7 +34,7 @@ import { aviso } from "../components/Aviso";
 import { Modal, Field, SectionTitle, EmptyState, InputNumero } from "../components/ui";
 import { useApp } from "../store/AppStore";
 import { uid, nowISO, brl, formatDate, txt } from "../lib/format";
-import { accentHex, isDark } from "../lib/themes";
+import { aparenciaAtual } from "../lib/themes";
 import {
   situacaoConta,
   SITUACAO_CONTA_META,
@@ -127,8 +127,7 @@ export const Contas: React.FC = () => {
   const [permissao, setPermissao] = useState<PermissaoAviso>("pendente");
   const [mesGasto, setMesGasto] = useState(soData(hojeISO()).slice(0, 7));
 
-  const acc = accentHex(config.corDestaque);
-  const dark = isDark(config.tema || "claro");
+  const { cor: acc, escuro: dark } = aparenciaAtual(config);
   const gridColor = dark ? "#26314a" : "#e2e8f0";
   const tickColor = dark ? "#94a3b8" : "#475569";
   const CORES = [acc, "#ef4444", "#f59e0b", "#8b5cf6", "#10b981", "#06b6d4", "#ec4899", "#64748b"];

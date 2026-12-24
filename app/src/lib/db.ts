@@ -167,6 +167,7 @@ export const limparCacheLocal = () => {
         tema: cfg.tema,
         corDestaque: cfg.corDestaque,
         fundo: cfg.fundo,
+        modelo: cfg.modelo,
       })
     );
   } catch {

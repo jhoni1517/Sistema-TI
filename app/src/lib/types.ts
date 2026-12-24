@@ -1458,6 +1458,8 @@ export interface Config {
   corDestaque?: string; // chave em ACCENTS (azul, esmeralda, ...)
   /** Fundo do sistema: chave em FUNDOS (balcao, classico, ...). Vazio = balcão. */
   fundo?: string;
+  /** Modelo de tela: chave em MODELOS (balcao, atelie, ...). Vazio = balcão. */
+  modelo?: string;
   /** Assistente do primeiro acesso (lib/onboarding.ts). Sobe para a nuvem. */
   primeirosPassos?: EstadoOnboarding;
   /** Preço de venda do seminovo perfeito, por modelo (lib/seminovo.ts) */

@@ -38,7 +38,7 @@ import {
 } from "../lib/giro";
 import { brl, monthKey } from "../lib/format";
 import { receitaBruta, despesasOperacionais, comprasEstoque, custoProdutos, lucroLiquido } from "../lib/calc";
-import { accentHex, isDark } from "../lib/themes";
+import { aparenciaAtual } from "../lib/themes";
 import { OS_STATUS_META, type OSStatus } from "../lib/types";
 
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -49,8 +49,7 @@ export const Relatorios: React.FC = () => {
   const temOS = temModulo(ramo, "os");
   const [meses, setMeses] = useState(6);
 
-  const acc = accentHex(config.corDestaque);
-  const dark = isDark(config.tema || "claro");
+  const { cor: acc, escuro: dark } = aparenciaAtual(config);
   const gridColor = dark ? "#26314a" : "#e2e8f0";
   const tickColor = dark ? "#94a3b8" : "#475569";
   const CORES = [acc, "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899", "#64748b"];

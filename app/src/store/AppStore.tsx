@@ -189,7 +189,7 @@ function loadConfig(): Config {
     // Na loja de exemplo, do aparelho só vem a aparência: o nome e o
     // telefone guardados são da loja real que usa este aparelho.
     if (local && emDemo()) {
-      return { ...DEFAULT_CONFIG, tema: local.tema, corDestaque: local.corDestaque, fundo: local.fundo };
+      return { ...DEFAULT_CONFIG, tema: local.tema, corDestaque: local.corDestaque, fundo: local.fundo, modelo: local.modelo };
     }
     if (local) return { ...DEFAULT_CONFIG, ...local };
   } catch {
@@ -251,13 +251,13 @@ export const AppProvider: React.FC<{
   // Aplica o tema (cor + claro/escuro) e reage à mudança do sistema no modo "auto"
   useEffect(() => {
     const modo = config.tema || "claro";
-    aplicarTema(config.corDestaque || "azul", modo, config.fundo);
+    aplicarTema(config.corDestaque || "azul", modo, config.fundo, config.modelo);
     if (modo !== "auto") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = () => aplicarTema(config.corDestaque || "azul", "auto", config.fundo);
+    const handler = () => aplicarTema(config.corDestaque || "azul", "auto", config.fundo, config.modelo);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
-  }, [config.tema, config.corDestaque, config.fundo]);
+  }, [config.tema, config.corDestaque, config.fundo, config.modelo]);
 
   /**
    * Carrega tudo, e uma tabela com problema NÃO derruba as outras.

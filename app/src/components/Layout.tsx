@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { AvisoDePix } from "./AvisoDePix";
 import { CaixaFechado } from "./CaixaFechado";
+import { BarraDoModelo } from "./BarraDoModelo";
+import { modeloValido } from "../lib/modelos";
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { BuscaGlobal } from "./BuscaGlobal";
 import { AvisoAssinatura } from "./AvisoAssinatura";
@@ -114,6 +116,13 @@ export const Layout: React.FC<{
       quantos: clientes.length + produtos.length + ordens.length + vendas.length,
     });
   const local = useLocation();
+  // Trocar de tela começa do alto. Com atalho embaixo, quem estava no fim de
+  // uma lista abria a próxima tela pelo meio, sem ver o título nem o total.
+  // As chaves são de propósito: no Chrome novo `scrollTo` DEVOLVE uma promessa,
+  // e o React trataria o que volta do efeito como função de limpeza e cairia.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [local.pathname]);
   const [open, setOpen] = useState(false);
   const [busca, setBusca] = useState(false);
   const navigate = useNavigate();
@@ -158,8 +167,32 @@ export const Layout: React.FC<{
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const itens = nav
+    .filter((item) => item.recurso === "*" || pode(sessao?.perfil?.papel, item.recurso))
+    // Módulo que não é do ramo desta loja nem aparece no menu
+    .filter((item) => !item.modulo || temModulo(ramo, item.modulo))
+    .map((item) =>
+      // "Ordens de Serviço" numa pizzaria seria ridículo; o nome do
+      // documento central vem do ramo.
+      item.to === "/ordens"
+        ? { ...item, label: vocabulario(ramo).ordemPlural }
+        : item
+    )
+    .concat(
+      // Só quem administra o sistema enxerga o painel de lojas
+      sessao?.perfil?.super_admin
+        ? [{ to: "/lojas", label: "Lojas assinantes", icon: Building2, recurso: "*" }]
+        : []
+    );
+
+  const comModelo = modeloValido(config.modelo) !== "balcao";
+
   return (
-    <div className="ponte flex min-h-screen bg-papel">
+    <div
+      className="ponte flex min-h-screen bg-papel"
+      // O Cartaz e o Talão mudam de cor conforme a tela
+      data-rota={local.pathname.split("/")[1] || "painel"}
+    >
       {/* Pix pelo link que caiu com o sistema aberto. Ver AvisoDePix. */}
       <AvisoDePix />
       <CaixaFechado />
@@ -191,7 +224,7 @@ export const Layout: React.FC<{
          * Serviço" e "A Receber (Fiado)" quebrarem em duas linhas ou serem
          * cortados pelo `truncate` — e nome cortado é pior que nome pequeno.
          */
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 transform flex-col overflow-y-auto overscroll-contain bg-menu text-menu-texto transition-transform lg:w-64 lg:static lg:translate-x-0 ${
+        className={`menu-lado fixed inset-y-0 left-0 z-40 flex w-72 transform flex-col overflow-y-auto overscroll-contain bg-menu text-menu-texto transition-transform lg:w-64 lg:static lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -230,24 +263,7 @@ export const Layout: React.FC<{
         </div>
 
         <nav className="flex-1 space-y-1 p-3">
-          {nav
-            .filter((item) => item.recurso === "*" || pode(sessao?.perfil?.papel, item.recurso))
-            // Módulo que não é do ramo desta loja nem aparece no menu
-            .filter((item) => !item.modulo || temModulo(ramo, item.modulo))
-            .map((item) =>
-              // "Ordens de Serviço" numa pizzaria seria ridículo; o nome do
-              // documento central vem do ramo.
-              item.to === "/ordens"
-                ? { ...item, label: vocabulario(ramo).ordemPlural }
-                : item
-            )
-            .concat(
-              // Só quem administra o sistema enxerga o painel de lojas
-              sessao?.perfil?.super_admin
-                ? [{ to: "/lojas", label: "Lojas assinantes", icon: Building2, recurso: "*" }]
-                : []
-            )
-            .map((item) => (
+          {itens.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -321,7 +337,7 @@ export const Layout: React.FC<{
             </button>
           </div>
         )}
-        <header className="flex h-16 items-center gap-3 border-b border-linha bg-cartao px-4 lg:hidden no-print">
+        <header className="topo-celular flex h-16 items-center gap-3 border-b border-linha bg-cartao px-4 lg:hidden no-print">
           <button
             onClick={() => setOpen(true)}
             aria-label="Abrir menu"
@@ -417,6 +433,7 @@ export const Layout: React.FC<{
           className="entra-pagina flex-1 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 lg:p-8">
           <Outlet />
         </main>
+        {comModelo && <BarraDoModelo itens={itens} />}
       </div>
 
       <BuscaGlobal aberto={busca} onClose={() => setBusca(false)} />
