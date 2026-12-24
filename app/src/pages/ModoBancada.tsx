@@ -159,7 +159,7 @@ export const ModoBancada: React.FC = () => {
                         <Pause size={28} /> Pausar
                       </Botao>
                     ) : (
-                      <Botao cor="bg-sinal text-white" disabled={ocupado} onClick={() => agir(o, "iniciar")}>
+                      <Botao cor="bg-sinal text-sinal-tinta" disabled={ocupado} onClick={() => agir(o, "iniciar")}>
                         <Play size={28} /> Iniciar
                       </Botao>
                     )}

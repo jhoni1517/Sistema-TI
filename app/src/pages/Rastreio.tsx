@@ -845,7 +845,7 @@ const NiveisLadoALado: React.FC<{
               }`}
             >
               {n.nivel === "recomendada" && (
-                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-sinal px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-sinal px-1.5 py-0.5 text-[10px] font-bold uppercase text-sinal-tinta">
                   Indicada
                 </span>
               )}

@@ -49,7 +49,7 @@ export const Relatorios: React.FC = () => {
   const temOS = temModulo(ramo, "os");
   const [meses, setMeses] = useState(6);
 
-  const acc = accentHex(config.corDestaque);
+  const acc = accentHex(config.corDestaque, config.fundo);
   const dark = isDark(config.tema || "claro");
   const gridColor = dark ? "#26314a" : "#e2e8f0";
   const tickColor = dark ? "#94a3b8" : "#475569";

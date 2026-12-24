@@ -244,10 +244,10 @@ export const Login: React.FC<{
            * tela que confirma que abriu o app certo.
            */}
           <div
-            className={`marca-viva relative mx-auto mb-4 flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-[20px] shadow-lg shadow-orange-900/40 ${
+            className={`marca-viva relative mx-auto mb-4 flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded ${
               marca.logoUrl
                 ? "bg-white"
-                : "bg-gradient-to-br from-amber-300 via-amber-500 to-orange-600"
+                : "bg-[#f5c800]"
             }`}
           >
             {marca.logoUrl ? (
@@ -266,21 +266,21 @@ export const Login: React.FC<{
           <h1 className="text-2xl font-bold tracking-tight text-white">
             {marca.nomeLoja || "Sistema TI"}
           </h1>
-          <p className="mt-1.5 text-[13px] leading-snug text-slate-400">
+          <p className="mt-1.5 text-[13px] leading-snug text-white/85">
             Abre, vende, conserta e fecha o dia certo.
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-white/85">
             {ramoNaTela ? RAMO_META[ramoNaTela].descricao : "Caixa, estoque e atendimento"}
           </p>
         </div>
 
         {/* Conta que já entrou aqui: a tela se apresenta sozinha */}
         {conhecida && (
-          <div className="mb-4 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-center">
-            <p className="text-sm font-semibold text-amber-200">
+          <div className="mb-4 rounded-xl border border-[#f5c800]/40 bg-[#f5c800]/10 p-3 text-center">
+            <p className="text-sm font-semibold text-white">
               {RAMO_META[conhecida].label}
             </p>
-            <p className="mt-0.5 text-xs text-amber-100/70">
+            <p className="mt-0.5 text-xs text-white/85">
               Reconhecemos esta conta.
             </p>
 
@@ -290,7 +290,7 @@ export const Login: React.FC<{
         {/* Tipo de loja, antes de entrar. Não grava nada e vale só aqui. */}
         {mostraEscolha && (
           <div className="mb-4">
-            <p className="mb-2 text-center text-xs uppercase tracking-wide text-slate-500">
+            <p className="mb-2 text-center text-xs uppercase tracking-wide text-white/85">
               Tipo de loja
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -301,15 +301,15 @@ export const Login: React.FC<{
                   onClick={() => escolherRamo(r)}
                   className={`rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition ${
                     ramo === r
-                      ? "border-amber-400 bg-amber-400/15 text-amber-200"
-                      : "border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-white/5"
+                      ? "border-[#f5c800] bg-[#f5c800]/15 text-white"
+                      : "border-white/40 text-white/85 hover:border-slate-500 hover:bg-white/5"
                   }`}
                 >
                   {RAMO_META[r].label}
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-center text-xs text-slate-500">
+            <p className="mt-2 text-center text-xs text-white/85">
               {/* Deixa explícito que isto é vitrine, não plano: só o
                   administrador vê outro ramo depois de entrar. Antes o botão
                   dava a impressão de liberar o que a loja não comprou. */}
@@ -319,7 +319,7 @@ export const Login: React.FC<{
           </div>
         )}
 
-        <form onSubmit={enviar} className="rounded-2xl bg-white p-6 shadow-2xl">
+        <form onSubmit={enviar} className="rounded-2xl bg-white p-6 ">
           <h2 className="mb-4 text-lg font-bold text-slate-800">{titulo}</h2>
 
           {modo === "criar" && (
@@ -422,18 +422,17 @@ export const Login: React.FC<{
           )}
 
           {/*
-           * Âmbar fixo, e não a cor de destaque da loja.
+           * Amarelo fixo, e não a cor de destaque da loja.
            *
            * `btn-primary` segue `corDestaque`, que nasce AZUL. Antes de
            * entrar não existe loja para ter cor: a tela mostrava um botão
-           * azul embaixo de uma marca âmbar, com a barra do navegador
-           * laranja em volta. Três cores brigando na primeira tela é o que
+           * azul embaixo de uma marca de outra cor. Três cores brigando na primeira tela é o que
            * faz um sistema parecer montado às pressas. Aqui quem manda é a
            * marca do sistema; lá dentro, a cor que a loja escolheu.
            */}
           <button
             type="submit"
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-amber-500 to-orange-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-600/25 transition-all duration-150 hover:from-amber-500 hover:to-orange-700 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-[#f5c800] px-4 py-3 text-base font-bold text-[#17201e] transition-all duration-150 hover:bg-[#deb500] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={carregando}
           >
             {carregando ? "Aguarde..." : titulo}
@@ -444,7 +443,7 @@ export const Login: React.FC<{
               <>
                 <button
                   type="button"
-                  className="font-semibold text-orange-600 hover:underline"
+                  className="font-semibold text-[#0b5a52] hover:underline"
                   onClick={() => setModo("criar")}
                 >
                   Tenho um convite — criar conta
@@ -452,7 +451,7 @@ export const Login: React.FC<{
                 <br />
                 <button
                   type="button"
-                  className="text-slate-400 hover:underline"
+                  className="text-slate-600 hover:underline"
                   onClick={() => setModo("recuperar")}
                 >
                   Esqueci minha senha
@@ -462,7 +461,7 @@ export const Login: React.FC<{
             {modo !== "entrar" && (
               <button
                 type="button"
-                className="font-semibold text-orange-600 hover:underline"
+                className="font-semibold text-[#0b5a52] hover:underline"
                 onClick={() => setModo("entrar")}
               >
                 Voltar para o login
@@ -483,7 +482,7 @@ export const Login: React.FC<{
           </button>
         )}
 
-        <p className="mt-4 flex items-center justify-center gap-1 text-center text-xs text-slate-400">
+        <p className="mt-4 flex items-center justify-center gap-1 text-center text-xs text-white/85">
           <ShieldCheck size={13} /> Conexão criptografada · dados isolados por loja
         </p>
 
@@ -492,12 +491,12 @@ export const Login: React.FC<{
           <button
             type="button"
             onClick={verDiagnostico}
-            className="text-xs text-slate-500 underline hover:text-slate-300"
+            className="text-xs text-white/85 underline hover:text-white"
           >
             Problemas para entrar? Testar conexão
           </button>
           {diag && (
-            <p className="mx-auto mt-2 max-w-sm rounded-lg bg-slate-800/70 p-2 text-xs text-slate-300">
+            <p className="mx-auto mt-2 max-w-sm rounded-lg bg-black/25 p-2 text-xs text-white/85">
               {diag}
             </p>
           )}

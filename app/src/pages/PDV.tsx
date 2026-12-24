@@ -775,7 +775,7 @@ export const PDV: React.FC = () => {
           {espera.map((e) => (
             <span key={e.id} className="flex items-center gap-1">
               <button
-                className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-200"
+                className="rounded bg-white px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-200"
                 onClick={() => retomarVenda(e.id)}
               >
                 {e.itens.length} item(ns) · {brl(totalVenda({ itens: e.itens, desconto: e.desconto }))}
@@ -997,7 +997,7 @@ export const PDV: React.FC = () => {
         </div>
 
         {/* ---------- Fechamento ---------- */}
-        <div className="card lg:sticky lg:top-4 lg:self-start">
+        <div className="card lg:sticky lg:top-32 lg:self-start">
           <div className="mb-3 flex items-baseline justify-between">
             <span className="text-sm text-slate-500">
               {itens.length} item(ns)

@@ -12,6 +12,10 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Visual novo e menu de 5 lugares
+Balcão, Bancada, Estoque, Dinheiro e Loja: tudo a dois toques. Preferia o antigo? Volte em Configurações, em Aparência.
+Rota: /config
+
 ## 2026-12-24 · Caixa fechado não perde mais dinheiro
 Recebeu com o caixa fechado? O sistema pergunta o troco, abre o caixa ali mesmo e o valor entra no fechamento do dia.
 Rota: /caixa

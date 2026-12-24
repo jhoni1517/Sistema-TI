@@ -70,7 +70,7 @@ export const AvaliarAtendimento: React.FC<{ loja: string; numero: number; token:
             : `Sentimos muito. A ${nomeLoja || "loja"} vai falar com você para resolver.`}
         </p>
         {boa && enviada.google && (
-          <a href={enviada.google} target="_blank" rel="noreferrer" className="btn mt-3 w-full rounded-md bg-sinal text-white">
+          <a href={enviada.google} target="_blank" rel="noreferrer" className="btn mt-3 w-full rounded-md bg-sinal text-sinal-tinta">
             Avaliar também no Google
           </a>
         )}
@@ -108,7 +108,7 @@ export const AvaliarAtendimento: React.FC<{ loja: string; numero: number; token:
             </label>
           )}
           {erro && <p className="text-sm font-semibold text-red-700">{erro}</p>}
-          <button className="btn w-full rounded-md bg-sinal text-white disabled:opacity-60" disabled={enviando} onClick={enviar}>
+          <button className="btn w-full rounded-md bg-sinal text-sinal-tinta disabled:opacity-60" disabled={enviando} onClick={enviar}>
             {enviando ? "Enviando..." : "Enviar avaliação"}
           </button>
         </div>

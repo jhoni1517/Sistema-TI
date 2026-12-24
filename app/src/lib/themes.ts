@@ -77,9 +77,20 @@ export const ACCENTS: Record<string, Accent> = {
 
 export const ACCENT_KEYS = Object.keys(ACCENTS);
 
+/** O verde da Loja. Não entra na lista: no visual novo a cor é uma só. */
+const VERDE_DA_LOJA: Accent = {
+  nome: "Verde da loja",
+  hex: "#0b5a52",
+  vars: {
+    "50": "234 241 239", "100": "212 229 225", "200": "172 205 198",
+    "300": "127 190 179", "400": "76 143 132", "500": "31 112 102",
+    "600": "11 90 82", "700": "8 74 67", "800": "6 58 53", "900": "5 44 40",
+  },
+};
+
 /** hex da cor de destaque atual (para os gráficos) */
-export const accentHex = (key?: string): string =>
-  ACCENTS[key || "azul"]?.hex || ACCENTS.azul.hex;
+export const accentHex = (key?: string, fundo?: string): string =>
+  fundoValido(fundo) === "loja" ? "#1f7066" : ACCENTS[key || "azul"]?.hex || ACCENTS.azul.hex;
 
 /** decide se o modo escuro está ativo, considerando "auto" */
 export const isDark = (modo: ModoTema): boolean => {
@@ -89,15 +100,17 @@ export const isDark = (modo: ModoTema): boolean => {
 };
 
 /**
- * O fundo do sistema: papel, cartão, linha, tinta e menu.
+ * O visual do sistema: fundo, linha, tinta, menu, letra e canto.
  *
- * O Balcão é o padrão (docs/DESIGN.md). Os outros trocam só os valores dos
- * mesmos tokens em index.css — nenhuma tela sabe qual está ativo. O
- * Clássico é o visual de antes, azul-marinho, para quem se acostumou com ele.
+ * A Loja é o padrão (docs/DESIGN.md) e tem cor própria. Os outros trocam só
+ * os valores dos mesmos tokens em index.css — nenhuma tela sabe qual está
+ * ativo — e continuam aceitando a cor de destaque. O Balcão era o padrão
+ * antes: fica para quem quiser voltar.
  */
 export const FUNDOS = [
-  { k: "balcao", nome: "Balcão", descricao: "Papel quente (padrão)", amostra: ["#F4EFE4", "#FFFDF8", "#1C1917"] },
-  { k: "classico", nome: "Clássico", descricao: "O de antes, azul-marinho", amostra: ["#F1F5F9", "#FFFFFF", "#0F172A"] },
+  { k: "loja", nome: "Loja", descricao: "Branco, verde e amarelo (padrão)", amostra: ["#FFFFFF", "#EAF1EF", "#0B5A52"] },
+  { k: "balcao", nome: "Balcão", descricao: "O de antes, papel quente", amostra: ["#F4EFE4", "#FFFDF8", "#1C1917"] },
+  { k: "classico", nome: "Clássico", descricao: "Azul-marinho", amostra: ["#F1F5F9", "#FFFFFF", "#0F172A"] },
   { k: "grafite", nome: "Grafite", descricao: "Cinza neutro", amostra: ["#F2F2F0", "#FFFFFF", "#171717"] },
   { k: "oficina", nome: "Oficina", descricao: "Verde de bancada", amostra: ["#EDF2EA", "#FBFDF9", "#14241A"] },
   { k: "lavanda", nome: "Lavanda", descricao: "Roxo suave", amostra: ["#F3F1F8", "#FFFFFF", "#1E1830"] },
@@ -105,17 +118,17 @@ export const FUNDOS = [
 
 export type Fundo = (typeof FUNDOS)[number]["k"];
 
-/** Fundo desconhecido vale o Balcão */
+/** Fundo desconhecido vale a Loja */
 export const fundoValido = (v?: string | null): Fundo =>
-  (FUNDOS.find((f) => f.k === v)?.k ?? "balcao") as Fundo;
+  (FUNDOS.find((f) => f.k === v)?.k ?? "loja") as Fundo;
 
 /** aplica cor de destaque + modo escuro + fundo no documento */
 export const aplicarTema = (corDestaque: string, modo: ModoTema, fundo?: string): void => {
   const root = document.documentElement;
   const f = fundoValido(fundo);
-  if (f === "balcao") root.removeAttribute("data-fundo");
+  if (f === "loja") root.removeAttribute("data-fundo");
   else root.setAttribute("data-fundo", f);
-  const accent = ACCENTS[corDestaque] || ACCENTS.azul;
+  const accent = f === "loja" ? VERDE_DA_LOJA : ACCENTS[corDestaque] || ACCENTS.azul;
   Object.entries(accent.vars).forEach(([shade, rgb]) => {
     root.style.setProperty(`--brand-${shade}`, rgb);
   });

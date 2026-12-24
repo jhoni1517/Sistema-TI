@@ -4,37 +4,54 @@
 
 :root {
   color-scheme: light;
-  /* Cor de destaque padrão (Azul) — sobrescrita em tempo real pelo tema */
-  --brand-50: 239 246 255;
-  --brand-100: 219 234 254;
-  --brand-200: 191 219 254;
-  --brand-300: 147 197 253;
-  --brand-400: 96 165 250;
-  --brand-500: 59 130 246;
-  --brand-600: 37 99 235;
-  --brand-700: 29 78 216;
-  --brand-800: 30 64 175;
-  --brand-900: 30 58 138;
+  /* Verde da loja. Nos fundos antigos, o tema troca pela cor escolhida. */
+  --brand-50: 234 241 239;
+  --brand-100: 212 229 225;
+  --brand-200: 172 205 198;
+  --brand-300: 127 190 179;
+  --brand-400: 76 143 132;
+  --brand-500: 31 112 102;
+  --brand-600: 11 90 82;
+  --brand-700: 8 74 67;
+  --brand-800: 6 58 53;
+  --brand-900: 5 44 40;
 }
 
 :root.dark {
   color-scheme: dark;
 }
 
-/* ====== TOKENS DO BALCÃO (docs/DESIGN.md) ======
+/* ====== TOKENS (docs/DESIGN.md) ======
    Formato "R G B" para o Tailwind aplicar opacidade (bg-sinal/10).
-   As telas antigas chegam aqui pela PONTE no fim deste arquivo: os cinzas
-   frios do Tailwind (slate) passam a apontar para o papel e a tinta. */
+   O padrão é a Loja: branco, verde de balcão e amarelo de etiqueta, canto
+   reto e linha no lugar de caixa. As telas antigas chegam aqui pela PONTE
+   no fim deste arquivo. */
 :root {
-  --papel: 244 239 228;        /* #F4EFE4 */
-  --cartao: 255 253 248;       /* #FFFDF8 */
-  --concreto: 230 224 211;     /* #E6E0D3 */
-  --linha: 214 207 191;        /* #D6CFBF */
-  --tinta: 28 25 20;           /* #1C1914 — 15,3:1 no papel */
-  --tinta-suave: 94 87 75;     /* #5E574B — 6,2:1 no papel */
-  --sinal: 191 63 11;          /* #BF3F0B — branco por cima 5,3:1 */
+  --papel: 255 255 255;
+  --cartao: 255 255 255;
+  --concreto: 234 241 239;     /* #EAF1EF */
+  --linha: 195 207 203;        /* #C3CFCB */
+  --tinta: 20 32 29;           /* #14201D */
+  --tinta-suave: 80 96 92;     /* #50605C */
+  --sinal: 11 90 82;           /* #0B5A52 */
   --sinal-tinta: 255 255 255;
-  --etiqueta: 255 194 26;      /* #FFC21A — só fundo, nunca texto */
+  --etiqueta: 245 200 0;       /* #F5C800 — só fundo, nunca texto */
+  --etiqueta-tinta: 23 32 30;
+
+  --menu: 11 90 82;
+  --menu-2: 8 72 66;
+  --menu-3: 70 135 126;
+  --menu-texto: 255 255 255;
+  --menu-suave: 208 228 224;
+  --menu-ativo: var(--etiqueta);
+  --menu-ativo-tinta: var(--etiqueta-tinta);
+
+  /* Forma e letra também são do fundo: quem volta ao Balcão volta inteiro */
+  --raio: 2px;
+  --raio-pilula: 2px;
+  --fonte: "Sofia Sans";
+  --fonte-titulo: "Sofia Sans Semi Condensed";
+  --fonte-valor: "Sofia Sans Semi Condensed", "Arial Narrow", sans-serif;
 
   /* Status da OS: carimbo cheio com texto branco, todos AA */
   --status-aberta: 94 87 75;       /* #5E574B */
@@ -51,32 +68,61 @@
 /* No escuro só a base e a marca mudam. Os carimbos já são escuros o
    bastante para levar branco por cima em qualquer fundo. */
 :root.dark {
-  --papel: 23 20 17;           /* #171411 */
-  --cartao: 33 29 24;          /* #211D18 */
-  --concreto: 44 39 33;        /* #2C2721 */
-  --linha: 58 52 44;           /* #3A342C */
-  --tinta: 237 230 216;        /* #EDE6D8 */
-  --tinta-suave: 166 156 138;  /* #A69C8A — 6,8:1 no escuro */
-  --sinal: 240 138 75;         /* #F08A4B — 7,4:1 no escuro */
-  --sinal-tinta: 23 20 17;
+  --papel: 15 23 21;           /* #0F1715 */
+  --cartao: 15 23 21;
+  --concreto: 25 37 33;        /* #192521 */
+  --linha: 52 68 63;           /* #34443F */
+  --tinta: 237 243 241;
+  --tinta-suave: 165 181 176;
+  --sinal: 127 200 187;
+  --sinal-tinta: 15 23 21;
+  --menu: 7 56 51;
+  --menu-2: 5 42 38;
 }
-
 
 /* ====== FUNDOS À ESCOLHA (Configurações > Aparência) ======
  *
- * O Balcão (papel quente) é o padrão e o que docs/DESIGN.md descreve. A
- * loja pode trocar o fundo por outro, e aqui mora só a troca de valores:
- * nenhuma tela sabe qual fundo está ativo, todas leem os mesmos tokens.
- * Cada paleta foi medida: tinta e tinta-suave passam 4,5:1 (AA) sobre
- * papel, cartão e concreto, no claro e no escuro.
- *
- * O menu lateral também é token (--menu*), para acompanhar o fundo.
- * No Clássico o sinal segue a cor de destaque, como era antes.
+ * A loja pode voltar ao Balcão (papel quente) ou a outro fundo, e aqui mora
+ * só a troca de valores: nenhuma tela sabe qual está ativo, todas leem os
+ * mesmos tokens. Cada paleta foi medida: tinta e tinta-suave passam 4,5:1
+ * (AA) sobre papel, cartão e concreto, no claro e no escuro.
  */
-:root {
-  --menu: 28 25 23;         /* stone-900: bancada escura e quente */
-  --menu-2: 41 37 36;       /* stone-800 */
-  --menu-3: 68 64 60;       /* stone-700 */
+:root[data-fundo] {
+  --raio: 1rem;
+  --raio-pilula: 9999px;
+  --fonte: "Bricolage Grotesque";
+  --fonte-titulo: "Bricolage Grotesque";
+  --fonte-valor: "IBM Plex Mono", ui-monospace, monospace;
+  --etiqueta: 255 194 26;
+  --sinal: 191 63 11;
+  --sinal-tinta: 255 255 255;
+  --menu-ativo: var(--brand-600);
+  --menu-ativo-tinta: 255 255 255;
+}
+:root.dark[data-fundo] {
+  --sinal: 240 138 75;
+  --sinal-tinta: 23 20 17;
+}
+:root[data-fundo="balcao"] {
+  --papel: 244 239 228;
+  --cartao: 255 253 248;
+  --concreto: 230 224 211;
+  --linha: 214 207 191;
+  --tinta: 28 25 20;
+  --tinta-suave: 94 87 75;
+}
+:root.dark[data-fundo="balcao"] {
+  --papel: 23 20 17;
+  --cartao: 33 29 24;
+  --concreto: 44 39 33;
+  --linha: 58 52 44;
+  --tinta: 237 230 216;
+  --tinta-suave: 166 156 138;
+}
+:root[data-fundo="balcao"] {
+  --menu: 28 25 23;
+  --menu-2: 41 37 36;
+  --menu-3: 68 64 60;
   --menu-texto: 214 211 209;
   --menu-suave: 168 162 158;
 }
@@ -183,7 +229,7 @@ body,
 
 body {
   margin: 0;
-  font-family: "Bricolage Grotesque", system-ui, sans-serif;
+  font-family: var(--fonte), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   background-color: rgb(var(--papel));
   color: rgb(var(--tinta));
@@ -237,17 +283,14 @@ body {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  border: 2px solid rgb(251 191 36 / 0.55);
+  border: 2px solid rgb(245 200 0 / 0.55);
   animation: anel 2.4s ease-out infinite;
 }
 
 /* Fundo da tela de entrada: o mesmo da abertura, para a passagem de uma
    para a outra não ser um corte de cor na cara de quem está entrando. */
 .fundo-entrada {
-  background:
-    radial-gradient(65% 45% at 50% 8%, rgb(249 115 22 / 0.30), transparent 72%),
-    radial-gradient(70% 50% at 50% 105%, rgb(251 191 36 / 0.14), transparent 70%),
-    #0f172a;
+  background: #0b5a52;
 }
 
 /* ====== CARIMBO "PRONTO" DO PAINEL DA TV ======
@@ -268,6 +311,10 @@ body {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+h1, h2, h3 {
+  font-family: var(--fonte-titulo), system-ui, sans-serif;
 }
 
 @layer components {
@@ -445,13 +492,14 @@ body {
    * texto, não de um botão. 36px no celular, 28px no computador.
    */
   .chip {
-    @apply inline-flex min-h-[2.25rem] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 font-semibold transition-colors sm:min-h-[1.75rem];
+    @apply inline-flex min-h-[2.25rem] shrink-0 items-center justify-center gap-1.5 px-3 font-semibold transition-colors sm:min-h-[1.75rem];
+    border-radius: var(--raio-pilula);
   }
   /* Valor em dinheiro, IMEI, nº de OS: letra de etiqueta térmica e
      algarismo de largura fixa. Sem tabular, R$ 111,11 fica mais estreito
      que R$ 888,88 e a coluna de preço dança. */
   .valor {
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-family: var(--fonte-valor);
     font-variant-numeric: tabular-nums;
   }
   /* O carimbo de status: só no estado final que importa (PRONTO,
@@ -471,7 +519,8 @@ body {
     @apply text-xs font-semibold uppercase tracking-wider text-tinta-suave;
   }
   .badge {
-    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold;
+    border-radius: var(--raio-pilula);
   }
 }
 
@@ -529,11 +578,40 @@ body {
 .dark .text-emerald-700, .dark .text-emerald-800 { color: #34d399; }
 .dark .text-red-700, .dark .text-red-800 { color: #f87171; }
 .dark .text-blue-700, .dark .text-blue-800 { color: #93c5fd; }
-.dark .text-brand-700 { color: rgb(var(--brand-300)); }
+.dark .text-brand-600, .dark .text-brand-700, .dark .text-brand-800 { color: rgb(var(--brand-300)); }
+/* Verde de ganho e carimbo usados como letra: escuros demais no fundo escuro */
+.dark .text-emerald-600, .dark .text-status-pronta { color: #34d399; }
 .dark .border-amber-200 { border-color: #4a3a17; }
 .dark .border-emerald-200 { border-color: #17402c; }
 .dark .border-red-200 { border-color: #4a2024; }
 .dark .border-blue-200 { border-color: #1e3a5f; }
+
+/* ====== A LOJA (visual padrão) ======
+ *
+ * Lista de papel não tem caixa em volta de cada coisa: tem linha. O cartão
+ * vira um bloco com um traço forte em cima, e a linha de lista vira só um
+ * traço fino embaixo. Cartão que já tem cor de fundo (aviso) fica como está,
+ * senão o texto encostaria na borda da cor.
+ */
+:root:not([data-fundo]) .card:not([class*="bg-"]) {
+  box-shadow: none;
+  border-top: 2px solid rgb(var(--tinta));
+  padding: 0.9rem 0 0.75rem;
+}
+:root:not([data-fundo]) .card.linha-card:not([class*="bg-"]) {
+  border-top: 0;
+  border-bottom: 1px solid rgb(var(--linha));
+}
+/* Amarelo é a cor de "o dinheiro entra agora": fechar, receber, entregar */
+:root:not([data-fundo]) .btn-success {
+  background-color: rgb(var(--etiqueta));
+  color: rgb(var(--etiqueta-tinta));
+}
+:root:not([data-fundo]) .btn-success:hover { background-color: rgb(222 181 0); }
+:root:not([data-fundo]) .btn-secondary { --tw-ring-color: rgb(var(--tinta-suave)); }
+:root:not([data-fundo]) .input { border-color: rgb(var(--tinta-suave)); }
+/* Papel e cartão são o mesmo branco: o miolo recuado precisa de um tom */
+:root:not([data-fundo]) .ponte .bg-slate-50 { background-color: rgb(var(--concreto)); }
 
 ::-webkit-scrollbar {
   width: 10px;

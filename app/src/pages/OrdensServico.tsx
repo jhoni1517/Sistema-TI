@@ -671,7 +671,7 @@ export const OrdensServico: React.FC = () => {
       ) : (
         <div className="space-y-3">
           {lista.map((o) => (
-            <div key={o.id} className="linha-card rounded-md border border-linha bg-cartao p-4">
+            <div key={o.id} className="card linha-card">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-concreto text-tinta-suave">
                 <Smartphone size={22} />
               </div>

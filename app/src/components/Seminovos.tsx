@@ -219,7 +219,7 @@ export const AvaliarUsado: React.FC<{ onFechar: () => void }> = ({ onFechar }) =
                 key={f.k}
                 type="button"
                 onClick={() => setForma(f.k)}
-                className={`chip text-sm ${forma === f.k ? "bg-sinal text-white" : "bg-cartao text-tinta-suave ring-1 ring-linha"}`}
+                className={`chip text-sm ${forma === f.k ? "bg-sinal text-sinal-tinta" : "bg-cartao text-tinta-suave ring-1 ring-linha"}`}
               >
                 {f.nome}
               </button>

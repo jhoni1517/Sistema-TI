@@ -307,7 +307,7 @@ export const Caixa: React.FC = () => {
             <button className="btn-secondary" onClick={imprimirResumo}><Printer size={16} /> Imprimir resumo</button>
             {sessaoAberta ? (
               <button
-                className="btn-danger"
+                className="btn-primary"
                 onClick={() => (config.fechamentoCego ? setCego(esperadoPorForma(resumo, movsSessao)) : setFechando(true))}
               >
                 <Lock size={16} /> Fechar caixa
@@ -397,7 +397,7 @@ export const Caixa: React.FC = () => {
       {/* Ações */}
       <div className="mb-6 flex flex-wrap gap-3">
         <button className="btn-success" onClick={() => setModal("entrada")}><Plus size={16} /> Entrada / Venda</button>
-        <button className="btn-danger" onClick={() => setModal("saida")}><ArrowUpCircle size={16} /> Saída / Despesa</button>
+        <button className="btn-secondary" onClick={() => setModal("saida")}><ArrowUpCircle size={16} /> Saída / Despesa</button>
         <button className="btn-secondary" onClick={() => setModal("sangria")}><Scissors size={16} /> Sangria</button>
         <button
           className="btn-ghost ml-auto !px-2 text-sm"
@@ -433,7 +433,7 @@ export const Caixa: React.FC = () => {
           <button
             key={t.k}
             onClick={() => setAba(t.k)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+            className={`flex items-center gap-1.5 rounded px-3.5 py-1.5 text-sm font-semibold transition-colors ${
               aba === t.k
                 ? "bg-brand-600 text-white"
                 : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
@@ -1053,7 +1053,7 @@ const FecharCaixaModal: React.FC<{
         <>
           <button className="btn-secondary" onClick={onImprimir}><Printer size={16} /> Imprimir</button>
           <button className="btn-secondary" onClick={onClose}>Cancelar</button>
-          <button className="btn-danger" disabled={invalido} onClick={() => onConfirm(contado)}><Lock size={16} /> Confirmar fechamento</button>
+          <button className="btn-success" disabled={invalido} onClick={() => onConfirm(contado)}><Lock size={16} /> Confirmar fechamento</button>
         </>
       }
     >
