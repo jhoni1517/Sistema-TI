@@ -1,4 +1,4 @@
-import { centavos, subtotalItem } from "./pdv";
+import { centavos, subtotalItem, subtotalVenda, totalVenda } from "./pdv";
 import type { FormaPagamento, ItemVenda, Venda } from "./types";
 
 /**
@@ -136,8 +136,14 @@ export function calcularDevolucao(venda: Venda, escolha: Devolvidos): ResumoDevo
 }
 
 /** Descrição do lançamento no caixa — é o que o dono lê no fechamento */
-export const descricaoDaDevolucao = (venda: Venda, resumo: ResumoDevolucao): string =>
-  `Devolução ${resumo.total ? "total" : "parcial"} da venda ${venda.numero}`;
+export const descricaoDaDevolucao = (
+  venda: Venda,
+  resumo: ResumoDevolucao,
+  correcao = false
+): string =>
+  correcao
+    ? `Item tirado da venda ${venda.numero}`
+    : `Devolução ${resumo.total ? "total" : "parcial"} da venda ${venda.numero}`;
 
 /* ------------------------------------------------------------------ */
 /* Por onde o dinheiro volta                                           */
@@ -201,4 +207,66 @@ export function formasDaDevolucao(venda: Venda, valor: number): FormaDevolvida[]
   }
 
   return partes;
+}
+
+/* ------------------------------------------------------------------ */
+/* O que sobrou da venda                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A venda como ela ficou depois das devoluções.
+ *
+ * O cupom, o WhatsApp e a nota fiscal liam a venda original: quem devolvia
+ * um item e pedia a nota recebia uma nota cobrando o que já tinha voltado
+ * para a prateleira. O registro gravado continua inteiro, porque é ele que
+ * diz o que aconteceu; isto é só o retrato para mostrar e imprimir.
+ *
+ * O desconto sai por diferença, e não por nova proporção: o total que sobra
+ * é sempre o que entrou menos o que saiu do caixa, sem centavo perdido.
+ */
+export function vendaRestante(venda: Venda): Venda {
+  const devolucoes = venda.devolucoes || [];
+  if (devolucoes.length === 0) return venda;
+
+  const resta = disponivelParaDevolver(venda);
+  const itens = (venda.itens || [])
+    .map((item, i) => ({ ...item, quantidade: resta[i] }))
+    .filter((item) => item.quantidade > 0);
+
+  const voltou = devolucoes.reduce((s, d) => s + n(d.valor), 0);
+  const total = Math.max(0, centavos(totalVenda(venda) - voltou));
+  const desconto = centavos(Math.max(0, subtotalVenda(itens) - total));
+
+  let pagamentos = venda.pagamentos;
+  let formaPagamento = venda.formaPagamento;
+  if ((venda.pagamentos || []).length > 1) {
+    const saiu = devolucoes.map((d) => formasDaDevolucao(venda, n(d.valor)));
+    // A repartição pula pagamento zerado; aqui a posição tem que bater.
+    pagamentos = (venda.pagamentos || [])
+      .filter((p) => n(p.valor) > 0)
+      .map((p, i) => ({
+        forma: p.forma,
+        valor: centavos(n(p.valor) - saiu.reduce((s, f) => s + n(f[i]?.valor), 0)),
+      }))
+      .filter((p) => p.valor > 0);
+    const maior = [...pagamentos].sort((a, b) => b.valor - a.valor)[0];
+    if (maior) formaPagamento = maior.forma;
+  }
+
+  // O troco foi dado sobre o total antigo. Com o total novo, a conta
+  // "recebido menos total" imprimiria um troco que ninguém entregou.
+  return { ...venda, itens, desconto, pagamentos, formaPagamento, valorRecebido: undefined };
+}
+
+/**
+ * De qual venda é este lançamento do caixa?
+ *
+ * O id do lançamento nasce do id da venda (ver lib/tentativa.ts). Venda
+ * antiga tem id sorteado, e aí quem sabe é a própria venda. Monta o índice
+ * uma vez: a tela pergunta para cada linha.
+ */
+export function indiceDeVendas(vendas: Venda[]): (movimentoId: string) => Venda | undefined {
+  const porId = new Map(vendas.map((v) => [v.id, v]));
+  const porMovimento = new Map(vendas.filter((v) => v.movimentoId).map((v) => [v.movimentoId, v]));
+  return (id) => porMovimento.get(id) || porId.get(id.replace(/-mov-\d+$/, ""));
 }

@@ -19,6 +19,7 @@ import {
   formasDaDevolucao,
   type Devolvidos,
 } from "../lib/devolucao";
+import { notaDaVenda } from "../lib/nota";
 import type { MovimentoCaixa, Venda } from "../lib/types";
 
 /**
@@ -28,15 +29,23 @@ import type { MovimentoCaixa, Venda } from "../lib/types";
  * sangria "devolução" na mão e a corrigir o estoque por fora. Duas chances de
  * errar, e o cupom original continuava dizendo que a venda inteira aconteceu.
  *
+ * `corrigir` é a mesma conta com outra história: o item foi lançado errado e
+ * ninguém trouxe nada de volta. Para a gaveta e o estoque é idêntico, e por
+ * isso não existe uma segunda gravação para manter.
+ *
  * A conta mora em lib/devolucao.ts, com teste. Aqui só tem tela e a ordem das
  * gravações.
  */
-export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { vendas, produtos, saveVenda, saveMovimento, moverEstoque } = useApp();
+export const Devolucao: React.FC<{
+  onClose: () => void;
+  /** Já abre nesta venda, para tirar item lançado errado */
+  corrigir?: Venda;
+}> = ({ onClose, corrigir }) => {
+  const { vendas, produtos, sessoes, notas, saveVenda, saveMovimento, moverEstoque } = useApp();
   const [busca, setBusca] = useState("");
-  const [venda, setVenda] = useState<Venda | null>(null);
+  const [venda, setVenda] = useState<Venda | null>(corrigir || null);
   const [escolha, setEscolha] = useState<Devolvidos>({});
-  const [motivo, setMotivo] = useState("");
+  const [motivo, setMotivo] = useState(corrigir ? "Item lançado errado" : "");
   const [gravando, setGravando] = useState(false);
 
 
@@ -59,6 +68,10 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const resumo = venda ? calcularDevolucao(venda, escolha) : null;
   const problema = venda ? problemaNaDevolucao(venda, escolha) : "";
 
+  const nota = venda ? notaDaVenda(notas, venda.id) : undefined;
+  /** O caixa em que a venda entrou já foi conferido e fechado? */
+  const caixaJaFechou = !!sessoes.find((s) => s.id === venda?.sessaoId)?.fechadoEm;
+
   const escolherTudo = () => {
     if (!venda) return;
     const tudo: Devolvidos = {};
@@ -76,8 +89,12 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     if (semMotivo) return aviso.alerta(semMotivo);
     if (
       !confirm(
-        `Devolver ${brl(resumo.valor)} ao cliente?\n\n` +
-          "O dinheiro sai do caixa e a mercadoria volta ao estoque."
+        corrigir
+          ? `Tirar ${brl(resumo.valor)} da venda ${venda.numero}?\n\n` +
+              "O valor sai do caixa e o item volta ao estoque. " +
+              "Se o cliente pagou a mais, devolva a diferença."
+          : `Devolver ${brl(resumo.valor)} ao cliente?\n\n` +
+              "O dinheiro sai do caixa e a mercadoria volta ao estoque."
       )
     ) {
       return;
@@ -105,9 +122,9 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           // Sai da própria devolução: tentar de novo grava por cima.
           id: idDaDevolucao(venda.id, (venda.devolucoes || []).length, i),
           tipo: "saida",
-          categoria: "Devolução",
+          categoria: corrigir ? "Correção de venda" : "Devolução",
           descricao:
-            descricaoDaDevolucao(venda, resumo) +
+            descricaoDaDevolucao(venda, resumo, !!corrigir) +
             (formas.length > 1 ? ` - ${f.forma}` : "") +
             (motivo ? ` - ${motivo}` : ""),
           valor: f.valor,
@@ -154,16 +171,20 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
       if (semVolta.length > 0) {
         aviso.alerta(
-          `Devolução registrada. Estes itens não voltaram ao estoque porque não estão ` +
+          `${corrigir ? "Correção" : "Devolução"} registrada. Estes itens não voltaram ao estoque porque não estão ` +
             `cadastrados: ${semVolta.join(", ")}.`
         );
       } else {
-        aviso.sucesso(`Devolução de ${brl(resumo.valor)} registrada.`);
+        aviso.sucesso(
+          corrigir
+            ? `Venda ${venda.numero} corrigida: ${brl(resumo.valor)} a menos.`
+            : `Devolução de ${brl(resumo.valor)} registrada.`
+        );
       }
       onClose();
     } catch (e) {
       aviso.erro(
-        "Não foi possível registrar a devolução:\n\n" +
+        `Não foi possível registrar a ${corrigir ? "correção" : "devolução"}:\n\n` +
           (e instanceof Error ? e.message : String(e))
       );
     } finally {
@@ -175,7 +196,7 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     <Modal
       open
       onClose={onClose}
-      title="Devolução de mercadoria"
+      title={corrigir ? "Tirar item" : "Devolução de mercadoria"}
       maxWidth="max-w-2xl"
       footer={
         <>
@@ -188,7 +209,8 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             onClick={confirmar}
           >
             <Undo2 size={16} />
-            {resumo && resumo.valor > 0 ? `Devolver ${brl(resumo.valor)}` : "Devolver"}
+            {corrigir ? "Tirar" : "Devolver"}
+            {resumo && resumo.valor > 0 ? ` ${brl(resumo.valor)}` : ""}
           </button>
         </>
       }
@@ -248,9 +270,11 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 {formatDateTime(venda.criadoEm)}
               </span>
             </p>
-            <button className="btn-ghost !py-1 text-xs" onClick={() => setVenda(null)}>
-              Trocar venda
-            </button>
+            {!corrigir && (
+              <button className="btn-ghost !py-1 text-xs" onClick={() => setVenda(null)}>
+                Trocar venda
+              </button>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -261,8 +285,8 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   disponivel[i] > 0 ? "border-slate-200" : "border-slate-100 bg-slate-50"
                 }`}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-slate-700">
+                <span className="min-w-0 flex-1 basis-full sm:basis-0">
+                  <span className="block text-sm font-medium text-slate-700">
                     {item.descricao}
                   </span>
                   <span className="block text-xs text-slate-400">
@@ -272,25 +296,55 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                   </span>
                 </span>
                 {disponivel[i] > 0 ? (
-                  <div className="w-28">
-                    <InputNumero
-                      className="input !py-1.5 text-sm"
-                      min={0}
-                      max={disponivel[i]}
-                      value={escolha[i] ?? 0}
-                      onChange={(v) => setEscolha((e) => ({ ...e, [i]: v ?? 0 }))}
-                    />
+                  <div className="flex items-center gap-2">
+                    <div className="w-20">
+                      <InputNumero
+                        className="input !py-1.5 text-sm"
+                        min={0}
+                        max={disponivel[i]}
+                        value={escolha[i] ?? 0}
+                        onChange={(v) => setEscolha((e) => ({ ...e, [i]: v ?? 0 }))}
+                      />
+                    </div>
+                    {/* Quase sempre é a linha inteira: um toque resolve. */}
+                    <button
+                      type="button"
+                      className="btn-secondary !px-3 !py-1.5 text-sm"
+                      aria-pressed={escolha[i] === disponivel[i]}
+                      onClick={() =>
+                        setEscolha((e) => ({ ...e, [i]: e[i] === disponivel[i] ? 0 : disponivel[i] }))
+                      }
+                    >
+                      {escolha[i] === disponivel[i] ? "Manter" : corrigir ? "Tirar" : "Tudo"}
+                    </button>
                   </div>
                 ) : (
-                  <span className="badge bg-slate-200 text-slate-500">já devolvido</span>
+                  <span className="badge bg-slate-200 text-slate-500">{corrigir ? "já saiu" : "já devolvido"}</span>
                 )}
               </div>
             ))}
           </div>
 
           <button className="btn-secondary !py-1.5 text-xs" onClick={escolherTudo}>
-            Devolver tudo o que resta
+            {corrigir ? "Desfazer a venda inteira" : "Devolver tudo o que resta"}
           </button>
+
+          {corrigir && caixaJaFechou && (
+            // A correção entra no caixa de hoje. Se o erro foi só no registro
+            // de ontem, a gaveta de hoje passaria a acusar sobra.
+            <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />O caixa desta venda já foi
+              fechado. O valor sai do caixa de agora: tire o item só se for devolver o dinheiro
+              ao cliente.
+            </p>
+          )}
+
+          {nota && nota.situacao !== "cancelada" && (
+            <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              Esta venda já tem nota pedida, e a nota não muda sozinha. Fale com o contador.
+            </p>
+          )}
 
           <Field label="Motivo * (sai no lançamento do caixa e na auditoria)">
             <input
@@ -304,7 +358,7 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           {resumo && resumo.valor > 0 && (
             <div className="rounded-xl bg-slate-50 p-3 text-sm">
               <div className="flex justify-between">
-                <span>A devolver ao cliente</span>
+                <span>{corrigir ? "Sai da venda" : "A devolver ao cliente"}</span>
                 <b className="text-lg text-slate-800">{brl(resumo.valor)}</b>
               </div>
               {Number(venda.desconto) > 0 && (

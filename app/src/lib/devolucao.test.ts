@@ -7,7 +7,10 @@ import {
   podeDevolver,
   descricaoDaDevolucao,
   formasDaDevolucao,
+  vendaRestante,
+  indiceDeVendas,
 } from "./devolucao";
+import { totalVenda } from "./pdv";
 import type { Venda, ItemVenda } from "./types";
 
 const item = (i: Partial<ItemVenda>): ItemVenda => ({
@@ -225,5 +228,71 @@ describe("o que o dono lê no fechamento", () => {
     expect(descricaoDaDevolucao(v, calcularDevolucao(v, { 0: 2, 1: 1 }))).toBe(
       "Devolução total da venda 42"
     );
+  });
+});
+
+describe("o que sobrou da venda", () => {
+  const devolver = (v: Venda, itens: Record<number, number>): Venda => ({
+    ...v,
+    devolucoes: [
+      ...(v.devolucoes || []),
+      { id: "d", data: "x", itens, valor: calcularDevolucao(v, itens).valor },
+    ],
+  });
+
+  it("sem devolução é a própria venda", () => {
+    const v = venda();
+    expect(vendaRestante(v)).toBe(v);
+  });
+
+  it("o item tirado some do cupom e da nota", () => {
+    const r = vendaRestante(devolver(venda(), { 1: 1 }));
+    expect(r.itens.map((i) => i.descricao)).toEqual(["Arroz"]);
+    expect(totalVenda(r)).toBe(60);
+  });
+
+  it("o total que sobra é o que entrou menos o que saiu, até o centavo", () => {
+    let v = venda({
+      desconto: 0.1,
+      itens: [1, 2, 3].map((x) => item({ descricao: `i${x}`, precoUnit: 3.33 })),
+    });
+    const pago = totalVenda(v);
+    for (const i of [0, 1]) {
+      v = devolver(v, { [i]: 1 });
+      const saiu = (v.devolucoes || []).reduce((s, d) => s + d.valor, 0);
+      expect(totalVenda(vendaRestante(v))).toBeCloseTo(pago - saiu, 2);
+    }
+  });
+
+  it("reparte entre as formas de pagamento e não inventa troco", () => {
+    const v = venda({
+      valorRecebido: 150,
+      pagamentos: [
+        { forma: "dinheiro", valor: 20, recebido: 50 },
+        { forma: "pix", valor: 80 },
+      ],
+    });
+    const r = vendaRestante(devolver(v, { 1: 1 }));
+    expect(r.pagamentos).toEqual([
+      { forma: "dinheiro", valor: 12 },
+      { forma: "pix", valor: 48 },
+    ]);
+    expect(r.formaPagamento).toBe("pix");
+    expect(r.valorRecebido).toBeUndefined();
+  });
+
+  it("não mexe na venda gravada, que é o registro do que aconteceu", () => {
+    const v = devolver(venda(), { 0: 1 });
+    vendaRestante(v);
+    expect(v.itens[0].quantidade).toBe(2);
+  });
+});
+
+describe("de qual venda é o lançamento", () => {
+  it("acha pelo id novo e pelo antigo, e não inventa", () => {
+    const de = indiceDeVendas([venda(), venda({ id: "v2", movimentoId: "velho" })]);
+    expect(de("v1-mov-1")?.id).toBe("v1");
+    expect(de("velho")?.id).toBe("v2");
+    expect(de("outro")).toBeUndefined();
   });
 });

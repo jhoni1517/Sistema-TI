@@ -12,6 +12,10 @@ A mais nova vai em cima. Rota errada ou data inválida reprova o
 `novidades.test.ts` — novidade que leva para lugar nenhum é pior que
 nenhuma.
 
+## 2026-12-24 · Tirar item errado da venda
+Lançou um item a mais? Tire só ele, na tela da venda ou no Caixa. O dinheiro, o estoque e o cupom se acertam juntos.
+Rota: /caixa
+
 ## 2026-12-24 · Letra maior e cores mais fortes
 Prazo, telefone e observação cresceram no sistema inteiro, e os verdes e amarelos ficaram mais escuros para ler de longe.
 Rota: /

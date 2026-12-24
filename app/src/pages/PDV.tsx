@@ -68,6 +68,7 @@ import {
   type Parcela,
 } from "../lib/pagamento";
 import { Devolucao } from "../components/Devolucao";
+import { vendaRestante } from "../lib/devolucao";
 import { MontarPizza } from "../components/MontarPizza";
 import { temRecurso } from "../lib/ramos";
 import { vencidasDaVenda } from "../lib/lotes";
@@ -183,6 +184,8 @@ export const PDV: React.FC = () => {
   const [gravando, setGravando] = useState(false);
   const [ultima, setUltima] = useState<Venda | null>(null);
   const [trocoDaUltima, setTrocoDaUltima] = useState(0);
+  /** Venda aberta para tirar item lançado errado */
+  const [corrigindo, setCorrigindo] = useState<Venda | null>(null);
   const [pedindoNota, setPedindoNota] = useState(false);
   const [devolvendo, setDevolvendo] = useState(false);
 
@@ -724,6 +727,14 @@ export const PDV: React.FC = () => {
    * dizer "não foi possível pedir a nota" para uma nota que está pedida faz
    * a pessoa pedir de novo, e nota em duplicidade se cancela com o contador.
    */
+  /*
+   * A última venda como ela está AGORA. Cupom, WhatsApp e nota liam a cópia
+   * guardada ao fechar, e depois de uma devolução cobravam o que já voltou.
+   */
+  const ultimaGravada = ultima && (vendas.find((v) => v.id === ultima.id) || ultima);
+  const ultimaAtual = ultimaGravada && vendaRestante(ultimaGravada);
+  const temUltima = !!ultimaAtual && ultimaAtual.itens.length > 0;
+
   const pedirNota = async (venda: Venda) => {
     const problema = problemaParaEmitir(venda, produtos, config);
     if (problema) return aviso.alerta(problema);
@@ -758,7 +769,7 @@ export const PDV: React.FC = () => {
   finalizarRef.current = finalizar;
   limparRef.current = () => void esvaziar();
   consultaRef.current = consultarPreco;
-  devolvendoRef.current = devolvendo;
+  devolvendoRef.current = devolvendo || !!corrigindo;
 
   const imprimir = (v: Venda) => {
     printHTML(
@@ -780,9 +791,9 @@ export const PDV: React.FC = () => {
         }
         action={
           <div className="flex flex-wrap gap-2">
-            {ultima && itens.length > 0 && (
-              <button className="btn-secondary" onClick={() => imprimir(ultima)}>
-                <Printer size={18} /> Cupom da venda {ultima.numero}
+            {temUltima && itens.length > 0 && (
+              <button className="btn-secondary" onClick={() => imprimir(ultimaAtual)}>
+                <Printer size={18} /> Cupom da venda {ultimaAtual.numero}
               </button>
             )}
             {/*
@@ -791,8 +802,8 @@ export const PDV: React.FC = () => {
               lista de vendas antigas com botão de emitir seria o caminho
               mais curto para emitir a nota errada.
             */}
-            {ultima && itens.length > 0 && (
-              <BotaoNota venda={ultima} nota={notaDaVenda(notas, ultima.id)} onPedir={pedirNota} />
+            {temUltima && itens.length > 0 && (
+              <BotaoNota venda={ultimaAtual} nota={notaDaVenda(notas, ultimaAtual.id)} onPedir={pedirNota} />
             )}
             <button className="btn-secondary" onClick={segurarVenda}>
               <PauseCircle size={18} /> Guardar venda
@@ -821,6 +832,7 @@ export const PDV: React.FC = () => {
       )}
 
       {devolvendo && <Devolucao onClose={() => setDevolvendo(false)} />}
+      {corrigindo && <Devolucao corrigir={corrigindo} onClose={() => setCorrigindo(null)} />}
 
       {/* Vendas guardadas ficam à vista: guardada e esquecida é mercadoria
           separada que nunca foi vendida. */}
@@ -1001,17 +1013,18 @@ export const PDV: React.FC = () => {
             </div>
           )}
 
-          {itens.length === 0 && ultima ? (
+          {itens.length === 0 && temUltima ? (
             <VendaFechada
-              venda={ultima}
-              troco={trocoDaUltima}
-              onImprimir={() => imprimir(ultima)}
+              venda={ultimaAtual}
+              troco={(ultimaAtual.devolucoes || []).length > 0 ? 0 : trocoDaUltima}
+              onImprimir={() => imprimir(ultimaAtual)}
+              onCorrigir={() => setCorrigindo(ultimaGravada)}
               onWhatsapp={() => {
-                const c = clientes.find((x) => x.id === ultima.clienteId);
-                abrirWhatsapp(txt(c?.telefone), mensagemDaVenda(ultima, config, c));
+                const c = clientes.find((x) => x.id === ultimaAtual.clienteId);
+                abrirWhatsapp(txt(c?.telefone), mensagemDaVenda(ultimaAtual, config, c));
               }}
             >
-              <BotaoNota venda={ultima} nota={notaDaVenda(notas, ultima.id)} onPedir={pedirNota} />
+              <BotaoNota venda={ultimaAtual} nota={notaDaVenda(notas, ultimaAtual.id)} onPedir={pedirNota} />
             </VendaFechada>
           ) : itens.length === 0 ? (
             <EmptyState

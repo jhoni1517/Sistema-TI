@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { emDemo } from "../lib/db";
 import { FechamentoCego } from "../components/FechamentoCego";
 import { ContarGaveta } from "../components/ContarGaveta";
+import { Devolucao } from "../components/Devolucao";
+import { indiceDeVendas, podeDevolver } from "../lib/devolucao";
 import { carregarSessao } from "../lib/auth";
 import { pedirMotivo } from "../components/motivo";
 import { caixaPara } from "../components/CaixaFechado";
@@ -24,6 +26,7 @@ import {
   ListOrdered,
   ChevronDown,
   ChevronUp,
+  Undo2,
 } from "lucide-react";
 import { useApp } from "../store/AppStore";
 import { Modal, Field, SectionTitle, EmptyState, InputNumero } from "../components/ui";
@@ -61,7 +64,7 @@ import {
   diferencasPorForma,
   type EscopoCaixa,
 } from "../lib/caixa";
-import type { MovimentoCaixa, TipoMovimento, FormaPagamento, SessaoCaixa, Produto, Cliente } from "../lib/types";
+import type { MovimentoCaixa, TipoMovimento, FormaPagamento, SessaoCaixa, Produto, Cliente, Venda } from "../lib/types";
 
 /**
  * Categorias de entrada.
@@ -84,7 +87,10 @@ interface Extra {
 }
 
 export const Caixa: React.FC = () => {
-  const { movimentos, sessoes, produtos, clientes, comandas, config, ramo, saveMovimento, removeMovimento, saveSessao, abrirCaixa: abrirNoStore, moverEstoque } = useApp();
+  const { movimentos, vendas, sessoes, produtos, clientes, comandas, config, ramo, saveMovimento, removeMovimento, saveSessao, abrirCaixa: abrirNoStore, moverEstoque } = useApp();
+  /** Venda aberta para tirar item lançado errado */
+  const [corrigindo, setCorrigindo] = useState<Venda | null>(null);
+  const vendaDe = useMemo(() => indiceDeVendas(vendas), [vendas]);
   /** Lançamento de movimento em andamento: barra o segundo clique */
   const [lancandoMov, setLancandoMov] = useState(false);
   const [modal, setModal] = useState<TipoMovimento | null>(null);
@@ -256,7 +262,8 @@ export const Caixa: React.FC = () => {
           (daVenda ? "uma venda do PDV" : "uma ordem de serviço") +
           ". Apagando, a " +
           (daVenda ? "venda" : "OS") +
-          " continua existindo sem dinheiro nenhum, e a conferência vai acusar isso."
+          " continua existindo sem dinheiro nenhum, e a conferência vai acusar isso." +
+          (daVenda ? " Para tirar só um item, use a seta ao lado da lixeira." : "")
         : "";
 
     /*
@@ -553,7 +560,7 @@ export const Caixa: React.FC = () => {
                 {d.movimentos.map((m) => (
                   /* Linha, não célula de tabela: cinco colunas num celular
                      viram rolagem lateral, e o dono lê no celular. */
-                  <div key={m.id} className="toca flex items-center gap-3 p-3 hover:bg-slate-50">
+                  <div key={m.id} className="toca flex flex-wrap items-center gap-x-3 gap-y-1 p-3 hover:bg-slate-50 sm:flex-nowrap">
                     <span className="shrink-0">
                       {m.tipo === "entrada" ? (
                         <ArrowDownCircle size={20} className="text-emerald-500" />
@@ -605,7 +612,9 @@ export const Caixa: React.FC = () => {
                       {m.tipo === "entrada" ? "+" : "−"} {brl(m.valor)}
                     </p>
 
-                    <div className="flex shrink-0 gap-0.5">
+                    {/* No celular os botões descem: ao lado do valor eles
+                        cortavam o número da venda. */}
+                    <div className="flex w-full shrink-0 justify-end gap-3 sm:w-auto sm:gap-0.5">
                       {/* Recibo só de venda: despesa e sangria são conta da
                           loja, não têm o que entregar para cliente nenhum.
                           Mas sangria e saída também ganham papel — com mais
@@ -632,6 +641,20 @@ export const Caixa: React.FC = () => {
                       >
                         <Receipt size={15} />
                       </button>
+                      {(() => {
+                        const v = m.tipo === "entrada" ? vendaDe(m.id) : undefined;
+                        if (!v || !podeDevolver(v)) return null;
+                        return (
+                          <button
+                            className="btn-ghost !p-1.5 text-slate-500"
+                            title="Tirar item da venda"
+                            aria-label="Tirar item da venda"
+                            onClick={() => setCorrigindo(v)}
+                          >
+                            <Undo2 size={15} />
+                          </button>
+                        );
+                      })()}
                       <button
                         className="btn-ghost !p-1.5 text-red-400"
                         title="Excluir"
@@ -649,6 +672,8 @@ export const Caixa: React.FC = () => {
       )}
       </>
       )}
+
+      {corrigindo && <Devolucao corrigir={corrigindo} onClose={() => setCorrigindo(null)} />}
 
       <AbrirCaixaModal open={abrindo} onClose={() => setAbrindo(false)} onConfirm={abrirCaixa} />
 

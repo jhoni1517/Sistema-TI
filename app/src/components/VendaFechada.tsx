@@ -1,5 +1,5 @@
 import React from "react";
-import { MessageCircle, Printer } from "lucide-react";
+import { MessageCircle, Printer, Undo2 } from "lucide-react";
 import { brl } from "../lib/format";
 import { nomeDaForma } from "../lib/pagamento";
 import { totalVenda } from "../lib/pdv";
@@ -17,10 +17,11 @@ export const VendaFechada: React.FC<{
   troco: number;
   onImprimir: () => void;
   onWhatsapp: () => void;
+  onCorrigir: () => void;
   children?: React.ReactNode;
-}> = ({ venda, troco, onImprimir, onWhatsapp, children }) => (
+}> = ({ venda, troco, onImprimir, onWhatsapp, onCorrigir, children }) => (
   <div className="card" role="status">
-    <p className="text-sm text-tinta-suave">Venda {venda.numero} registrada</p>
+    <p className="text-sm text-tinta-suave">Venda {venda.numero} {(venda.devolucoes || []).length > 0 ? "corrigida" : "registrada"}</p>
     {troco > 0 ? (
       <>
         <p className="mt-3 text-lg font-semibold text-tinta">Troco</p>
@@ -44,6 +45,9 @@ export const VendaFechada: React.FC<{
       </button>
       {children}
     </div>
+    <button className="btn-ghost mt-2 w-full" onClick={onCorrigir}>
+      <Undo2 size={18} /> Lancei um item errado
+    </button>
     <p className="mt-3 text-sm text-tinta-suave">Para a próxima venda, é só passar o produto.</p>
   </div>
 );
