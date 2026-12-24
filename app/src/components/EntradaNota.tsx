@@ -190,20 +190,26 @@ export const EntradaNota: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       }
 
       const rateado = custoRateado(entrada);
-      for (const i of itens) {
+      // Um produto por vez, com todas as linhas dele: a mesma peça em duas
+      // linhas entrava uma vez só, e a nota era paga inteira.
+      for (const produtoId of new Set(itens.map((i) => i.produtoId))) {
         // `todos` inclui os produtos novos da leitura por foto: eles nascem
         // aqui, com a quantidade e o custo desta nota.
-        const p = todos.find((x) => x.id === i.produtoId);
-        if (!p || Number(i.quantidade) <= 0 || tentativa.current.subiram.has(i.produtoId)) continue;
-        const somado = aplicarEntrada(p, i.quantidade, rateado[i.produtoId] ?? i.custoUnit);
-        // O lote é montado com o produto de ANTES da entrada: é o saldo de
-        // antes que diz quais lotes ainda estão vivos (lib/lotes.ts).
-        await saveProduto(
-          usaLote && i.validade && !problemaNoLote(i.validade, Number(i.quantidade))
-            ? { ...somado, lotes: comLoteNovo(p, i.validade, Number(i.quantidade), hojeISO()) }
-            : somado
-        );
-        tentativa.current.subiram.add(i.produtoId);
+        const p = todos.find((x) => x.id === produtoId);
+        const linhas = itens.filter((i) => i.produtoId === produtoId && Number(i.quantidade) > 0);
+        if (!p || linhas.length === 0 || tentativa.current.subiram.has(produtoId)) continue;
+        let novo = p;
+        for (const i of linhas) {
+          const somado = aplicarEntrada(novo, i.quantidade, rateado[produtoId] ?? i.custoUnit);
+          // O lote é montado com o produto de ANTES da linha: é o saldo de
+          // antes que diz quais lotes ainda estão vivos (lib/lotes.ts).
+          novo =
+            usaLote && i.validade && !problemaNoLote(i.validade, Number(i.quantidade))
+              ? { ...somado, lotes: comLoteNovo(novo, i.validade, Number(i.quantidade), hojeISO()) }
+              : somado;
+        }
+        await saveProduto(novo);
+        tentativa.current.subiram.add(produtoId);
       }
 
       // Peça encomendada para OS: reserva para ela e devolve a OS à bancada

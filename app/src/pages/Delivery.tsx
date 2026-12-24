@@ -284,9 +284,8 @@ export const Delivery: React.FC = () => {
         await removeMovimento(m.id, "Conta refeita com outra forma de pagamento");
       }
 
-      const paradas = await moverTodos(moverEstoque, deltasApos(itens, produtos));
-      if (paradas.length > 0) aviso.erro(avisoDeEstoqueParado(paradas));
-
+      // Fecha ANTES de mexer no estoque. Ao contrário, a comanda recusada
+      // continuava aberta e fechar de novo baixava tudo outra vez.
       await saveComanda({
         ...c,
         status: "fechada",
@@ -294,6 +293,9 @@ export const Delivery: React.FC = () => {
         vendaId: venda.id,
         atualizadoEm: nowISO(),
       });
+
+      const paradas = await moverTodos(moverEstoque, deltasApos(itens, produtos));
+      if (paradas.length > 0) aviso.erro(avisoDeEstoqueParado(paradas));
 
       recemGravada.current = null;
       setRecebendoId(null);

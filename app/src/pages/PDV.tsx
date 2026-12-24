@@ -132,8 +132,16 @@ const BotaoNota: React.FC<{
 };
 
 
+/** A venda do carrinho desde a primeira tentativa de gravar */
+interface Tentativa {
+  id: string;
+  numero: number;
+  /** Já tem dinheiro dela no caixa */
+  entrou?: boolean;
+}
+
 export const PDV: React.FC = () => {
-  const { produtos, clientes, sessoes, notas, ordens, config, ramo, fontesComFalha, movimentos, saveVenda, saveMovimento, removeMovimento, moverEstoque, saveNota, numerar } =
+  const { produtos, clientes, vendas, sessoes, notas, ordens, config, ramo, fontesComFalha, movimentos, saveVenda, saveMovimento, removeMovimento, moverEstoque, saveNota, numerar } =
     useApp();
 
   /* Recursos do ramo: numa mercearia não existe pizza nem "sem cebola" */
@@ -174,7 +182,7 @@ export const PDV: React.FC = () => {
   const buscaRef = useRef<HTMLInputElement>(null);
   const sessao = useMemo(() => achaSessaoAberta(sessoes), [sessoes]);
   /** O id e o número da venda que está no carrinho, desde a primeira tentativa */
-  const tentativa = useRef<{ id: string; numero: number } | null>(null);
+  const tentativa = useRef<Tentativa | null>(null);
 
   // O foco volta para a busca depois de qualquer ação: é onde ele precisa
   // estar quando o próximo produto passar pelo leitor.
@@ -332,7 +340,8 @@ export const PDV: React.FC = () => {
   const mudarItem = (i: number, patch: Partial<ItemVenda>) =>
     setItens((prev) => prev.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
 
-  const removerItem = (i: number) => setItens((prev) => prev.filter((_, idx) => idx !== i));
+  const removerItem = (i: number) =>
+    itens.length === 1 ? void esvaziar() : setItens((prev) => prev.filter((_, idx) => idx !== i));
 
   /**
    * Vendas em espera.
@@ -356,6 +365,8 @@ export const PDV: React.FC = () => {
     clienteId?: string;
     parcelas?: Parcela[];
     trouxe?: Record<string, number>;
+    /** Venda que já tinha dinheiro no caixa quando foi guardada */
+    tentativa?: Tentativa;
   }
 
   const lerEspera = (): VendaEmEspera[] => {
@@ -379,7 +390,7 @@ export const PDV: React.FC = () => {
 
   const segurarVenda = () => {
     if (itens.length === 0) return aviso.alerta("Carrinho vazio.");
-    gravarEspera([...espera, { id: uid(), itens, desconto, em: nowISO(), clienteId, parcelas, trouxe }]);
+    gravarEspera([...espera, { id: uid(), itens, desconto, em: nowISO(), clienteId, parcelas, trouxe, tentativa: tentativa.current || undefined }]);
     limpar();
     aviso.sucesso("Venda guardada. Chame o próximo.");
   };
@@ -395,12 +406,12 @@ export const PDV: React.FC = () => {
       }
       gravarEspera([
         ...espera.filter((e) => e.id !== id),
-        { id: uid(), itens, desconto, em: nowISO(), clienteId, parcelas, trouxe },
+        { id: uid(), itens, desconto, em: nowISO(), clienteId, parcelas, trouxe, tentativa: tentativa.current || undefined },
       ]);
     } else {
       gravarEspera(espera.filter((e) => e.id !== id));
     }
-    tentativa.current = null;
+    tentativa.current = alvo.tentativa || null;
     setItens(alvo.itens);
     setDesconto(alvo.desconto);
     setClienteId(alvo.clienteId || "");
@@ -430,6 +441,40 @@ export const PDV: React.FC = () => {
     );
     setTermo("");
     focarBusca();
+  };
+
+  /**
+   * O dinheiro entrou, a venda não gravou e a pessoa desistiu dela.
+   *
+   * Esvaziar calado deixava o valor no caixa sem venda nenhuma e, pior, a
+   * venda do próximo cliente herdava o mesmo id e gravava por cima. Aqui o
+   * lançamento sai junto, com motivo. Devolve se pode seguir.
+   */
+  const estornarTentativa = async (t: Tentativa | null | undefined): Promise<boolean> => {
+    if (!t?.entrou) return true;
+    if (
+      !confirm(
+        `O dinheiro da venda ${t.numero} JÁ está no caixa, mas a venda não foi gravada.\n\n` +
+          "OK = desistir da venda e tirar o dinheiro do caixa.\n" +
+          "Cancelar = manter o carrinho para finalizar de novo."
+      )
+    ) {
+      return false;
+    }
+    try {
+      for (const m of sobrasDaTentativa(movimentos, t.id, 0)) {
+        await removeMovimento(m.id, "Venda desistida depois de um erro ao gravar");
+      }
+      return true;
+    } catch (e) {
+      aviso.erro("Não foi possível tirar o lançamento do caixa:\n\n" + (e instanceof Error ? e.message : String(e)));
+      return false;
+    }
+  };
+
+  const esvaziar = async () => {
+    if (gravando) return;
+    if (await estornarTentativa(tentativa.current)) limpar();
   };
 
   const limpar = () => {
@@ -494,6 +539,12 @@ export const PDV: React.FC = () => {
     // O id nasce uma vez por carrinho. Falhou no meio e a pessoa apertou de
     // novo: é a mesma venda, e grava por cima (lib/tentativa.ts).
     if (!tentativa.current) tentativa.current = { id: uid(), numero: await numerar("vendas") };
+    // Guardada depois de um erro, ela não tinha número gravado, e a venda
+    // seguinte pode ter ficado com ele.
+    const minha = tentativa.current;
+    if (vendas.some((v) => v.numero === minha.numero && v.id !== minha.id)) {
+      minha.numero = await numerar("vendas");
+    }
     let dinheiroEntrou = false;
     const venda: Venda = {
       id: tentativa.current.id,
@@ -544,6 +595,7 @@ export const PDV: React.FC = () => {
         };
         await saveMovimento(movimento);
         dinheiroEntrou = true;
+        if (tentativa.current) tentativa.current.entrou = true;
         if (i === 0) movimentoId = movimento.id;
       }
       for (const m of sobrasDaTentativa(movimentos, venda.id, formas.length)) {
@@ -648,7 +700,7 @@ export const PDV: React.FC = () => {
   };
 
   finalizarRef.current = finalizar;
-  limparRef.current = limpar;
+  limparRef.current = () => void esvaziar();
   consultaRef.current = consultarPreco;
   devolvendoRef.current = devolvendo;
 
@@ -731,8 +783,8 @@ export const PDV: React.FC = () => {
               <button
                 className="text-xs text-slate-400 hover:text-red-500"
                 title="Descartar esta venda guardada"
-                onClick={() => {
-                  if (confirm("Descartar esta venda guardada?")) {
+                onClick={async () => {
+                  if (confirm("Descartar esta venda guardada?") && (await estornarTentativa(e.tentativa))) {
                     gravarEspera(espera.filter((x) => x.id !== e.id));
                   }
                 }}
@@ -951,7 +1003,7 @@ export const PDV: React.FC = () => {
               {itens.length} item(ns)
             </span>
             {itens.length > 0 && (
-              <button className="text-xs text-slate-400 hover:text-red-500" onClick={limpar}>
+              <button className="text-xs text-slate-400 hover:text-red-500" onClick={() => void esvaziar()}>
                 <X size={12} className="mr-0.5 inline" /> Limpar
               </button>
             )}

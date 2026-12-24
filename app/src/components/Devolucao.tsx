@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { idDaDevolucao } from "../lib/tentativa";
 import { problemaNoMotivo } from "../lib/auditoria";
 import { Undo2, Search, AlertTriangle } from "lucide-react";
 import { caixaPara } from "./CaixaFechado";
@@ -102,7 +103,7 @@ export const Devolucao: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       for (const [i, f] of formas.entries()) {
         const movimento: MovimentoCaixa = {
           // Sai da própria devolução: tentar de novo grava por cima.
-          id: `${venda.id}-dev-${(venda.devolucoes || []).length}-${i}`,
+          id: idDaDevolucao(venda.id, (venda.devolucoes || []).length, i),
           tipo: "saida",
           categoria: "Devolução",
           descricao:

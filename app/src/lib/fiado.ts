@@ -139,14 +139,18 @@ export const CATEGORIA_FIADO = "Fiado";
  *
  * Vai inteiro no primeiro recebimento, a mesma regra da OS paga na hora. Se
  * algum lançamento da OS já levou o custo (sinal, por exemplo), devolve zero.
+ *
+ * `regravando` é o id do próprio lançamento: na segunda tentativa ele já está
+ * na lista com o custo dentro, e contar com ele regravava o custo como zero.
  */
 export function custoDoFiado(
   f: Pick<Fiado, "osId">,
   ordens: OrdemServico[],
-  movimentos: MovimentoCaixa[]
+  movimentos: MovimentoCaixa[],
+  regravando?: string
 ): number {
   if (!f.osId) return 0;
-  const jaTem = movimentos.some((m) => m.osId === f.osId && (Number(m.custoRelacionado) || 0) > 0);
+  const jaTem = movimentos.some((m) => m.id !== regravando && m.osId === f.osId && (Number(m.custoRelacionado) || 0) > 0);
   if (jaTem) return 0;
   const os = ordens.find((o) => o.id === f.osId);
   return os ? centavos(custoPecas(os)) : 0;

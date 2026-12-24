@@ -1,13 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { idDoMovimentoDaVenda, idDoPagamento, sobrasDaTentativa } from "./tentativa";
+import { idDaDevolucao, idDoMovimentoDaVenda, idDoPagamento, sobrasDaTentativa } from "./tentativa";
 import { avisoDeEstoqueParado, moverTodos } from "./estoque";
 import { custoDoFiado } from "./fiado";
 import { paraDinheiro, paraNumero } from "./format";
 import { precisaDeCaixaAberto, sessaoDoLancamento } from "./caixa";
 import { faltaNaOS, lancamentoParaOCusto } from "./os-pagamento";
 import { lucroLiquido } from "./calc";
+import { custoRateado } from "./entrada";
 import { conferirTudo } from "./integridade";
 import type { MovimentoCaixa, OrdemServico, Produto, SessaoCaixa } from "./types";
 
@@ -26,6 +27,18 @@ describe("tentar de novo não lança duas vezes", () => {
     expect(idDoPagamento("f1", 0, 50)).toBe(idDoPagamento("f1", 0, 50));
     expect(idDoPagamento("f1", 0, 50)).not.toBe(idDoPagamento("f1", 1, 50));
     expect(idDoPagamento("f1", 0, 50)).not.toBe(idDoPagamento("f1", 0, 60));
+  });
+
+  it("dois aparelhos com a lista atrasada não gravam um por cima do outro", () => {
+    const guarda = (globalThis as { localStorage?: unknown }).localStorage;
+    const em = (aparelho: string) => {
+      (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => aparelho, setItem: () => undefined };
+      return [idDoPagamento("f1", 0, 50), idDaDevolucao("v1", 0, 0)];
+    };
+    const [a, b] = [em("balcao"), em("celular")];
+    (globalThis as { localStorage?: unknown }).localStorage = guarda;
+    expect(a[0]).not.toBe(b[0]);
+    expect(a[1]).not.toBe(b[1]);
   });
 
   it("acha o pedaço que sobrou quando a venda deixa de ser dividida", () => {
@@ -60,6 +73,12 @@ describe("fiado de OS", () => {
     expect(lucroLiquido([primeiro, segundo])).toBe(300);
   });
 
+  it("receber de novo depois de um erro não zera o custo já lançado", () => {
+    const meu = mov({ id: "pg", osId: "os1", valor: 800, categoria: "Fiado", custoRelacionado: 500 });
+    expect(custoDoFiado({ osId: "os1" }, [os], [meu], "pg")).toBe(500);
+    expect(custoDoFiado({ osId: "os1" }, [os], [meu], "outro")).toBe(0);
+  });
+
   it("com sinal, o custo vai no sinal e o fiado não repete", () => {
     const sinal = mov({ id: "s", osId: "os1", valor: 300 });
     expect(lancamentoParaOCusto([sinal], "os1")?.id).toBe("s");
@@ -91,6 +110,13 @@ describe("dinheiro digitado", () => {
   });
 });
 
+describe("nota com o mesmo produto em duas linhas", () => {
+  it("o custo é o das duas juntas", () => {
+    const linha = (quantidade: number, custoUnit: number) => ({ produtoId: "x", descricao: "", quantidade, custoUnit });
+    expect(custoRateado({ itens: [linha(1, 10), linha(3, 20)] } as never)).toEqual({ x: 17.5 });
+  });
+});
+
 describe("em qual caixa entra", () => {
   const aberta = { id: "s1", abertoEm: "2026-08-10T12:00:00.000Z", valorAbertura: 0 } as SessaoCaixa;
   it("lançamento de dia passado não mexe na gaveta de hoje", () => {
@@ -119,6 +145,15 @@ describe("as telas", () => {
     const comDinheiro = telas.filter((t) => t.s.includes("saveMovimento("));
     expect(comDinheiro.length).toBeGreaterThan(8);
     expect(comDinheiro.filter((t) => !t.s.includes("caixaPara(") && !SEM_CAIXA.includes(t.n)).map((t) => t.n)).toEqual([]);
+  });
+
+  it("quem fecha comanda ou entrega OS grava isso antes de baixar o estoque", () => {
+    // Ao contrário, a gravação recusada deixa a tela aberta e repetir baixa de novo.
+    for (const [n, grava] of [["Mesas.tsx", 'status: "fechada"'], ["Delivery.tsx", 'status: "fechada"'], ["OrdensServico.tsx", 'status: "entregue",\n      entregueEm']]) {
+      const s = telas.find((t) => t.n === n)!.s;
+      expect(s.indexOf(grava), n).toBeGreaterThan(-1);
+      expect(s.indexOf(grava), n).toBeLessThan(s.indexOf("await moverTodos(moverEstoque"));
+    }
   });
 
   it("venda, entrega e devolução somam no banco, sem regravar o produto", () => {

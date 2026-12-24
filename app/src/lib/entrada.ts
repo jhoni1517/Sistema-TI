@@ -65,7 +65,9 @@ export const totalDaEntrada = (e: Entrada): number =>
 export function custoRateado(e: Entrada): Record<string, number> {
   const base = totalMercadoria(e);
   const ajuste = n(e.frete) - n(e.desconto);
-  const out: Record<string, number> = {};
+  // O mesmo produto pode vir em duas linhas (dois lotes, duas caixas): o
+  // custo dele é o das duas juntas, e não o da última.
+  const soma: Record<string, { valor: number; qtd: number }> = {};
 
   for (const i of e.itens || []) {
     const qtd = n(i.quantidade);
@@ -75,9 +77,13 @@ export function custoRateado(e: Entrada): Record<string, number> {
     // itens a custo zero): divide igual entre os itens.
     const fatia =
       base > 0 ? valor / base : 1 / Math.max(1, (e.itens || []).filter((x) => n(x.quantidade) > 0).length);
-    out[i.produtoId] = centavos(Math.max(0, (valor + ajuste * fatia) / qtd));
+    const s = (soma[i.produtoId] ??= { valor: 0, qtd: 0 });
+    s.valor += valor + ajuste * fatia;
+    s.qtd += qtd;
   }
-  return out;
+  return Object.fromEntries(
+    Object.entries(soma).map(([id, s]) => [id, centavos(Math.max(0, s.valor / s.qtd))])
+  );
 }
 
 /**

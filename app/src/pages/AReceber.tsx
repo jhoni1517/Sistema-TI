@@ -160,8 +160,9 @@ export const AReceber: React.FC = () => {
        * vez. Na ordem certa sobra uma entrada sem baixa, que aparece na
        * conferência e se conserta olhando o A Receber.
        */
+      const id = idDoPagamento(f.id, f.pagamentos.length, valorReal);
       await saveMovimento({
-        id: idDoPagamento(f.id, f.pagamentos.length, valorReal),
+        id,
         tipo: "entrada",
         categoria: CATEGORIA_FIADO,
         descricao: `Recebimento fiado - ${nomeCliente(f.clienteId)}`,
@@ -174,7 +175,7 @@ export const AReceber: React.FC = () => {
         // Liga o dinheiro à OS e traz junto o custo das peças: sem isto o
         // conserto fiado aparecia no mês como lucro puro.
         osId: f.osId,
-        custoRelacionado: custoDoFiado(f, ordens, movimentos),
+        custoRelacionado: custoDoFiado(f, ordens, movimentos, id),
       });
       dinheiroEntrou = true;
 

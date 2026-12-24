@@ -34,7 +34,7 @@ export const Inventario: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [gravando, setGravando] = useState(false);
 
   /** Um id por contagem: tentar de novo não lança a perda duas vezes */
-  const tentativa = useRef(uid());
+  const tentativa = useRef({ id: uid(), perdida: 0, descricao: "" });
   const sessao = useMemo(() => achaSessaoAberta(sessoes), [sessoes]);
   const resumo = useMemo(() => conferirInventario(produtos, contagem), [produtos, contagem]);
   const divergentes = new Set(resumo.divergentes.map((d) => d.produtoId));
@@ -80,13 +80,17 @@ export const Inventario: React.FC<{ onClose: () => void }> = ({ onClose }) => {
        * não vai voltar. Contar como compra esconderia o buraco dentro de um
        * número que o dono já espera ver grande.
        */
-      if (resumo.faltando > 0) {
+      // O que já foi ajustado antes de um erro sai da lista de divergentes.
+      // Sem somar de volta, a segunda tentativa encolhia a perda lançada.
+      const perda = Math.round((tentativa.current.perdida + resumo.faltando) * 100) / 100;
+      tentativa.current.descricao = tentativa.current.descricao || descricaoDoAjuste(resumo);
+      if (perda > 0) {
         const mov: MovimentoCaixa = {
-          id: tentativa.current,
+          id: tentativa.current.id,
           tipo: "saida",
           categoria: "Perda de estoque",
-          descricao: descricaoDoAjuste(resumo),
-          valor: resumo.faltando,
+          descricao: tentativa.current.descricao,
+          valor: perda,
           formaPagamento: "outro",
           compraEstoque: false,
           sessaoId: sessao?.id,
@@ -98,13 +102,15 @@ export const Inventario: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       for (const p of ajustes) {
         const anterior = produtos.find((x) => x.id === p.id);
         await saveProduto(p);
+        const linha = resumo.divergentes.find((d) => d.produtoId === p.id);
+        if (linha && linha.valor < 0) tentativa.current.perdida -= linha.valor;
         await auditar("estoque", { alvo: p.nome, antes: anterior?.quantidade ?? 0, depois: p.quantidade, motivo: "Contagem de inventário" });
       }
 
       aviso.sucesso(
         `${ajustes.length} produto(s) ajustado(s).` +
-          (resumo.faltando > 0
-            ? ` ${brl(resumo.faltando)} lançados como perda no caixa.`
+          (perda > 0
+            ? ` ${brl(perda)} lançados como perda no caixa.`
             : "")
       );
       onClose();
